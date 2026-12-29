@@ -858,3 +858,61 @@ body{background:
   #chatEnd{scroll-margin-bottom:188px}
   .flow-wrap,.flow-card,.fold{scroll-margin-bottom:188px}
 }
+
+/* ============================================================
+   v5.2 吸顶遮罩修复层：不透明同色系遮罩 + 下缘渐变淡出
+   根源：v5 顶栏 mask-image 渐隐 + 状态条/输入胶囊毛玻璃半透明，
+   滚动中间位置气泡首行透过胶囊与淡出带被切成半行。
+   修法：胶囊背后整幅不透明遮罩（背景渐变同色采样、多段模拟），
+   文字滑入吸顶区被完整遮住；遮罩下缘 22px 渐变淡出融入背景，
+   不形成矩形色块。底部输入胶囊上方同理（上缘 24px 淡出）。
+   ============================================================ */
+/* 顶栏几何对齐：内容高 54 + 上下 padding 16 = 70，状态条吸顶于其下 */
+.topbar,.pagehead{
+  padding:10px 4px 6px;margin-bottom:14px;
+  background:transparent;backdrop-filter:none;
+  -webkit-mask-image:none;mask-image:none;
+  border-bottom:none;box-shadow:none;
+}
+.agent-status{top:64px}
+/* 吸顶遮罩带：maincol 首个伪元素吸顶于视口顶，层级在胶囊之下、
+   滚动内容之上；高度覆盖顶栏+状态条+8px 不透明缓冲，下缘淡出 */
+.maincol::before{
+  content:"";display:block;position:sticky;top:0;z-index:43;
+  height:144px;margin:0 -22px -144px;pointer-events:none;
+  background:
+    radial-gradient(820px 460px at 88% -140px,rgba(139,124,246,.30),rgba(139,124,246,0) 62%),
+    radial-gradient(680px 420px at -12% -100px,rgba(96,205,255,.24),rgba(96,205,255,0) 62%),
+    linear-gradient(180deg,#e8ecfc 0%,#ebeffc 45%,#edf0fc 75%,#eef1fc 100%);
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 22px),rgba(0,0,0,.55) calc(100% - 11px),transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 22px),rgba(0,0,0,.55) calc(100% - 11px),transparent 100%);
+}
+/* 无状态条页面（健康/就医/我的/子页）：遮罩只覆盖顶栏高度 */
+.maincol:not(:has(.agent-status))::before{
+  height:100px;margin-bottom:-100px;
+}
+/* 旧半透明封边伪元素全部停用，避免与不透明遮罩叠加透字 */
+.agent-status::after{content:none!important;display:none!important}
+/* 锚点避让：定位内容落在遮罩淡出带之下 */
+html{scroll-padding-top:152px}
+.flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold{scroll-margin-top:152px}
+/* 底部输入胶囊：背后不透明遮罩向上延伸 32px（24px 淡出+8px 缓冲）、
+   向下封到视口底，气泡滑入胶囊区被完整遮住不透字 */
+.composer::before{
+  content:""!important;display:block!important;
+  position:absolute;left:-26px;right:-26px;top:-32px;bottom:-18px;
+  z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(560px 380px at 55% 130%,rgba(45,212,191,.14),rgba(45,212,191,0) 65%),
+    linear-gradient(0deg,#f3effc 0%,#f0eefc 45%,#eef1fc 100%);
+  -webkit-mask-image:linear-gradient(0deg,#000 0,#000 calc(100% - 24px),rgba(0,0,0,.55) calc(100% - 12px),transparent 100%);
+  mask-image:linear-gradient(0deg,#000 0,#000 calc(100% - 24px),rgba(0,0,0,.55) calc(100% - 12px),transparent 100%);
+}
+@media (max-width:860px){
+  /* 移动端：shell 上 padding 8、左右 12，遮罩横向封到视口边缘 */
+  .maincol::before{margin:0 -12px -144px}
+  .maincol:not(:has(.agent-status))::before{margin-bottom:-100px}
+  .composer::before{left:-12px;right:-12px;bottom:calc(-84px - env(safe-area-inset-bottom))}
+  html{scroll-padding-top:152px}
+  .flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold{scroll-margin-top:152px}
+}

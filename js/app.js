@@ -311,8 +311,8 @@ S.profileEditSection = "basic";
 S.recordFilter = null; S.recordTitle = "检查过程记录"; S.evidenceIndex = null;
 S.highlightMessageId = null; S.highlightSection = null; S.filledMessageId = null; S.evidenceMessageId = null; S.lastLocateSelector = null;
 S.returnScrollY = 0;
-/* v5 单一活跃任务：同一时间只展开一个流程卡 */
-S.activeFlow = null; S.parkedFlows = []; S.flowMsg = {}; S.pendingFlowStart = null;
+/* 单一活跃任务：同一时间只展开一个流程卡；退出/切换直接丢弃，不留中间状态 */
+S.activeFlow = null; S.flowMsg = {}; S.pendingFlowStart = null; S.flowModel = "discard-v1";
 S.careFlow = null; S.careSeq = 0;
 S.appointments = [
   { id: "APT-SEED-FOLLOWUP", type: "复诊", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", status: "待就诊", seq: 1, justBooked: false },
@@ -321,7 +321,7 @@ S.appointments = [
 S.appointmentSeq = 1;
 let pendingScroll = { mode: "preserve", y: 0 };
 const STORAGE_KEY = "cococare-v4-state-v1";
-const PERSIST_FIELDS = ["loggedIn","tab","view","stack","user","consultant","profile","persona","memories","diary","metrics","reminders","orders","family","tickets","consent","visitEvents","reports","archivedReports","notifications","messages","trace","flow","reportFlow","medFlow","serviceFlow","reportContext","rxRows","lastVerdicts","prepDone","loopClosed","evalDone","apiDown","doseRecord","matters","followups","nudgeDismissed","openSections","evidenceOpen","profileEditSection","activeFlow","parkedFlows","flowMsg","pendingFlowStart","careFlow","careSeq","appointments","appointmentSeq"];
+const PERSIST_FIELDS = ["loggedIn","tab","view","stack","user","consultant","profile","persona","memories","diary","metrics","reminders","orders","family","tickets","consent","visitEvents","reports","archivedReports","notifications","messages","trace","flow","reportFlow","medFlow","serviceFlow","reportContext","rxRows","lastVerdicts","prepDone","loopClosed","evalDone","apiDown","doseRecord","matters","followups","nudgeDismissed","openSections","evidenceOpen","profileEditSection","activeFlow","flowMsg","flowModel","pendingFlowStart","careFlow","careSeq","appointments","appointmentSeq"];
 let restoredState = false;
 function storage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (e) { return null; } }
 function saveState() {
@@ -338,11 +338,12 @@ function loadState() {
   try {
     const raw = st.getItem(STORAGE_KEY); if (!raw) return false;
     const data = JSON.parse(raw); if (!data || data.version !== 4) return false;
+    const legacyFlowModel = data.flowModel !== "discard-v1";
     PERSIST_FIELDS.forEach((k) => { if (data[k] !== undefined) S[k] = data[k]; });
     if (typeof data.msgSeq === "number") msgSeq = data.msgSeq;
     S.overlay = null; S.confirm = null; S.profileEditing = false;
     if (S.activeFlow === undefined) S.activeFlow = null;
-    if (!Array.isArray(S.parkedFlows)) S.parkedFlows = [];
+    S.flowModel = "discard-v1";
     if (!S.flowMsg || typeof S.flowMsg !== "object") S.flowMsg = {};
     if (S.pendingFlowStart === undefined) S.pendingFlowStart = null;
     if (S.careFlow === undefined) S.careFlow = null;
@@ -358,6 +359,8 @@ function loadState() {
     }
     syncAppointmentOrders();
     migratePersistedCopy();
+    /* 旧版留下的中间状态载入即清理；新版只保留当前正在办的一张卡 */
+    cleanupIncompleteFlows(legacyFlowModel ? null : S.activeFlow);
     restoredState = true;
     return true;
   } catch (e) { return false; }
@@ -365,7 +368,8 @@ function loadState() {
 
 /* v7：旧版本已保存的对话/通知也换成患者能懂的话；重复过程引导直接移除，结果卡保留 */
 const PATIENT_COPY_MAP = [
-  ["查看填写", "看详情"], ["查看记录", "检查过程记录"], ["已暂存", "未完成"],
+  ["查看填写", "看详情"], ["查看记录", "检查过程记录"],
+  ["还没办完", "已退出"], ["继续办理", "重新开始"], ["已收起", "已退出"], ["未完成", "已退出"], ["已暂存", "已退出"],
   ["待处理待确认事项", "等您确认的事"], ["演示画像", "演示患者资料"],
   ["参考档案开", "让 Coco 参考我的档案：开"], ["参考档案关", "让 Coco 参考我的档案：关"],
   ["识别资料开", "识别我上传的报告：开"], ["识别资料关", "识别我上传的报告：关"],
@@ -478,7 +482,7 @@ function flowSummaryText(kind) {
     return `报告已看完 · ${n} 项偏高${f && f.archived ? " · 已保存" : ""}`;
   }
   if (kind === "previsit") return f && f.emergency ? "问诊已停止 · 有急症信号" : "建议去呼吸内科 · 今天或明天复查";
-  if (kind === "care") return f && f.done ? `预约成功 · ${f.dept} · ${f.time}` : "预约还没办完";
+  if (kind === "care") return f && f.done ? `预约成功 · ${f.dept} · ${f.time}` : "预约已退出";
   if (kind === "med") {
     const v = (f && f.verdicts) || [];
     const r = v.filter((x) => x.level === "RED").length, y = v.filter((x) => x.level === "YELLOW").length;
@@ -486,15 +490,6 @@ function flowSummaryText(kind) {
   }
   return "这件事已办完";
 }
-function flowProgressText(kind) {
-  const f = flowState(kind);
-  if (kind === "previsit" && f) return `已回答 ${(f.history || []).length} 项 · 第 ${Math.min(f.step + 1, PREVISIT_STEPS.length)} 步`;
-  if (kind === "report" && f) return f.stage === "choose" ? "还没选上传方式" : "正在识别";
-  if (kind === "med" && f) return f.stage === "edit" ? "正在修改平时用药" : f.stage === "checking" ? "正在检查" : "还没确认平时用药";
-  if (kind === "care" && f) return f.step === "dept" ? "还没选科室" : f.step === "time" ? `已选${f.dept} · 还没选时间` : "还没确认预约";
-  return "正在办";
-}
-
 function clonePlain(value) {
   try { return value == null ? null : JSON.parse(JSON.stringify(value)); } catch (e) { return null; }
 }
@@ -504,15 +499,16 @@ function flowCardHTML(kind) {
     : kind === "care" ? careChatHTML()
     : medFlowHTML();
 }
-function decorateFlowHTML(html, kind, messageId) {
+function decorateFlowHTML(html, kind, messageId, isInstance) {
   let out = String(html || "");
   out = out.replace(/data-action="collapse-flow" data-kind="[^"]+"/g, `data-action="collapse-flow" data-kind="${kind}" data-msg="${messageId}"`);
   out = out.replace(/data-action="open-filled" data-kind="[^"]+"/g, `data-action="open-filled" data-kind="${kind}" data-msg="${messageId}"`);
   out = out.replace(/data-action="archive-report"/g, `data-action="archive-report" data-msg="${messageId}"`);
   out = out.replace(/data-action="ask-report-detail"/g, `data-action="ask-report-detail" data-msg="${messageId}"`);
   out = out.replace(/data-action="evidence" data-i="(\d+)"/g, `data-action="evidence" data-i="$1" data-msg="${messageId}"`);
-  /* 历史急症卡的“结束”只收起这张卡，绝不能删掉当前问诊 */
-  out = out.replace(/data-action="exit-flow"/g, `data-action="collapse-flow" data-kind="${kind}" data-msg="${messageId}"`);
+  /* 历史结果卡里的退出只收起这张卡；当前卡退出则整卡消失 */
+  if (isInstance) out = out.replace(/data-action="exit-flow"(?: data-kind="[^"]+")?/g, `data-action="collapse-flow" data-kind="${kind}" data-msg="${messageId}"`);
+  else out = out.replace(/data-action="exit-flow"(?: data-kind="[^"]+")?/g, `data-action="exit-flow" data-kind="${kind}" data-msg="${messageId}"`);
   return out;
 }
 function captureFlowInstance(kind, m, keepExpanded) {
@@ -560,7 +556,6 @@ function snapshotFlow(kind) {
   const m = S.messages.find((x) => x.id === id);
   if (!m) return;
   if (flowDone(kind)) captureFlowInstance(kind, m, false);
-  else if (!m.snapshot) m.snapshot = flowSummaryText(kind);
 }
 function activeAppointments() {
   return (S.appointments || []).filter((a) => a.status === "待就诊")
@@ -607,6 +602,7 @@ function upsertAppointment(appt) {
 function collapseFlow(kind, messageId) {
   const m = messageId ? S.messages.find((x) => x.id === Number(messageId)) : S.messages.find((x) => x.id === S.flowMsg[kind]);
   if (!m) return false;
+  if (m.id === S.flowMsg[kind] && flowIncomplete(kind)) return discardFlow(kind);
   if (flowDone(kind) && m.id === S.flowMsg[kind]) captureFlowInstance(kind, m, false);
   else {
     ensureFlowInstance(kind, m);
@@ -630,11 +626,90 @@ function collapseCompletedFlows(exceptKind) {
   });
   return changed;
 }
-function parkActiveFlow() {
-  const cur = S.activeFlow; if (!cur) return;
-  if (flowIncomplete(cur)) { if (!S.parkedFlows.includes(cur)) S.parkedFlows.push(cur); }
-  else if (flowDone(cur)) snapshotFlow(cur);
+function clearFlowState(kind) {
+  if (kind === "report") S.reportFlow = null;
+  else if (kind === "previsit") S.flow = null;
+  else if (kind === "med") S.medFlow = null;
+  else if (kind === "care") S.careFlow = null;
+}
+function removeFlowCard(kind) {
+  const id = S.flowMsg[kind];
+  const idx = S.messages.findIndex((x) => x.id === id);
+  if (idx < 0) { delete S.flowMsg[kind]; return false; }
+  let start = idx;
+  while (start > 0) {
+    const prev = S.messages[start - 1];
+    const companion = prev.who === "me" && (prev.flowKind === kind
+      || /已上传报告|平时用药确认无误|已修改平时用药/.test(prev.html || ""));
+    if (!companion) break;
+    start -= 1;
+  }
+  S.messages.splice(start, idx - start + 1);
+  delete S.flowMsg[kind];
+  if (S.highlightMessageId === id) clearHighlight();
+  return true;
+}
+/* 退出/切换的唯一语义：当前卡直接消失、进度丢弃，下次从头开始。
+   已完成结果卡不受影响；从结果卡进入的用药编辑退出时恢复结果摘要。 */
+function discardFlow(kind) {
+  const f = flowState(kind);
+  if (kind === "med" && f && f.stage === "edit" && f.verdicts) {
+    if (Array.isArray(f.medsBefore)) S.profile.meds = f.medsBefore.slice();
+    delete f.medsBefore;
+    f.stage = "result";
+    if (S.activeFlow === kind) S.activeFlow = null;
+    const m = S.messages.find((x) => x.id === S.flowMsg[kind]);
+    if (m) captureFlowInstance(kind, m, false);
+    return true;
+  }
+  if (flowDone(kind)) {
+    snapshotFlow(kind);
+    if (S.activeFlow === kind) S.activeFlow = null;
+    return false;
+  }
+  if (kind === "med" && f && Array.isArray(f.medsBefore)) S.profile.meds = f.medsBefore.slice();
+  const had = !!f || !!S.flowMsg[kind] || S.activeFlow === kind;
+  removeFlowCard(kind);
+  clearFlowState(kind);
+  if (S.activeFlow === kind) S.activeFlow = null;
+  return had;
+}
+function discardActiveFlow(exceptKind) {
+  const cur = S.activeFlow;
+  if (!cur || cur === exceptKind) return false;
+  if (flowIncomplete(cur)) return discardFlow(cur);
+  snapshotFlow(cur);
   S.activeFlow = null;
+  return false;
+}
+function cleanupIncompleteFlows(preserveKind) {
+  Object.keys(FLOW_META).forEach((kind) => {
+    if (kind !== preserveKind && flowIncomplete(kind)) discardFlow(kind);
+  });
+  /* 清掉旧版遗留的孤儿中间卡；带快照的已完成结果卡保留 */
+  const keepIds = new Set();
+  Object.keys(FLOW_META).forEach((kind) => {
+    const m = S.messages.find((x) => x.id === S.flowMsg[kind]);
+    if (m && (kind === preserveKind || flowDone(kind) || m.snapshot || m.instance)) keepIds.add(m.id);
+  });
+  S.messages = S.messages.filter((m) => {
+    const kind = Object.keys(FLOW_META).find((k) => FLOW_META[k].msgKind === m.kind);
+    if (!kind || m.snapshot || m.instance || keepIds.has(m.id)) return true;
+    return false;
+  });
+  Object.keys(FLOW_META).forEach((kind) => {
+    if (S.flowMsg[kind] && !S.messages.some((m) => m.id === S.flowMsg[kind])) delete S.flowMsg[kind];
+    if (kind !== preserveKind && flowIncomplete(kind)) clearFlowState(kind);
+  });
+  if (!preserveKind || flowDone(preserveKind) || !flowState(preserveKind)) S.activeFlow = null;
+  else S.activeFlow = preserveKind;
+}
+function exitFlow(kind) {
+  const had = discardFlow(kind);
+  S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
+  pendingScroll = { mode: "preserve", y: 0 };
+  render();
+  return had;
 }
 function nearBottom() {
   if (typeof window === "undefined") return false;
@@ -883,60 +958,32 @@ function locatePrompt() {
 }
 function clearPrompt() { S.messages = S.messages.filter((m) => m.kind !== "flow-prompt"); S.pendingFlowStart = null; }
 function beginFlow(kind, variant) {
-  /* 真正启动/恢复一个流程：先收起旧的已完成卡，卡片按时序落在对话末尾 */
+  variant = variant || {};
+  /* 切换或重开都从头：旧的进行中卡直接消失，已完成卡折叠成结果摘要 */
   collapseCompletedFlows(kind);
   clearPrompt();
   clearHighlight();
-  if (S.activeFlow && S.activeFlow !== kind) parkActiveFlow();
-  S.parkedFlows = S.parkedFlows.filter((k) => k !== kind);
-  const resuming = variant && variant.resume;
-  if (!resuming && flowDone(kind)) { snapshotFlow(kind); delete S.flowMsg[kind]; }
+  discardActiveFlow(kind);
+  const editingDoneMed = kind === "med" && variant.edit && flowDone(kind);
+  if (flowIncomplete(kind)) discardFlow(kind);
+  if (flowDone(kind) && !editingDoneMed) { snapshotFlow(kind); delete S.flowMsg[kind]; clearFlowState(kind); }
   S.activeFlow = kind;
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
-  if (resuming) {
-    /* 恢复旧进度也移到末尾：点入口的当下就是最新时序，
-       不能让卡还停在几条消息之前的旧位置让人找不到 */
-    moveFlowMessageToEnd(kind);
-    render(); locateFlow(kind); return;
-  }
-  if (kind === "report") beginReport(variant && variant.source);
-  else if (kind === "previsit") beginPrevisit(variant && variant.trigger);
-  else if (kind === "med") beginMed(variant && variant.trigger, variant && variant.edit);
-  else if (kind === "care") beginCareChat(variant && variant.careKind);
-  /* beginX 可能复用了旧消息（同类未完成卡），统一把卡挪到末尾再定位 */
+  if (kind === "report") beginReport(variant.source);
+  else if (kind === "previsit") beginPrevisit(variant.trigger);
+  else if (kind === "med") beginMed(variant.trigger, variant.edit);
+  else if (kind === "care") beginCareChat(variant.careKind);
   if (moveFlowMessageToEnd(kind)) render();
   locateFlow(kind);
 }
-/* 入口 toggle 关：误点再点同一下就撤回去。卡收成「还没办完」一行，
-   进度原样保留，芯片变「已收起」；滚动锚定在原卡顶部附近不乱跳 */
-function toggleOffFlow(kind) {
-  const id = S.flowMsg[kind];
-  const el = flowElement(kind);
-  const top = el && el.getBoundingClientRect ? el.getBoundingClientRect().top : null;
-  parkActiveFlow();
-  S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
-  if (id) setHighlight(id);
-  pendingScroll = id && top !== null
-    ? { mode: "anchor", selector: messageSelector(id), top }
-    : { mode: "preserve", y: 0 };
-  render();
-  toast(`${FLOW_META[kind].label}已收起，进度保留，点入口继续`);
-}
 function requestFlow(kind, variant) {
   variant = variant || {};
-  /* 四个入口是 toggle：正在办时再点同一下收起（误点可立即撤销） */
-  if (variant.toggle && S.activeFlow === kind && flowIncomplete(kind)) { toggleOffFlow(kind); return; }
-  /* 点哪个直接切哪个：未完成自动保留进度，无感切换，零确认 */
-  if (S.activeFlow === kind && flowIncomplete(kind)) {
-    S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
-    moveFlowMessageToEnd(kind);
-    render(); locateFlow(kind); return;
-  }
-  if (S.parkedFlows.includes(kind) && flowIncomplete(kind)) variant = { ...variant, resume: true };
+  /* 四个入口是开关：点开卡片，再点同一下整卡消失、直接退出 */
+  if (variant.toggle && S.activeFlow === kind && flowIncomplete(kind)) { exitFlow(kind); return; }
   beginFlow(kind, variant);
 }
 function requestCare(kind, toggle) {
-  /* 预约就医对话内直接办，不跳页；未完成流程自动保留进度 */
+  /* 预约看病在对话内直接办，不跳页；切换/退出直接丢弃当前卡 */
   requestFlow("care", { careKind: kind || "booking", toggle: !!toggle });
 }
 function retireCareFlowCard() {
@@ -945,16 +992,16 @@ function retireCareFlowCard() {
     snapshotFlow("care");
     delete S.flowMsg.care;
     /* 不动 activeFlow：beginFlow 已把 care 设为活跃，retire 旧卡时
-       清掉它会让新卡没人认领（芯片不显示正在办、toggle 失效） */
+       清掉它会让新卡没人认领（芯片状态与开关失效） */
   }
 }
 function beginCareChat(kind) {
   const k = kind === "doctor" ? "doctor" : kind === "followup" ? "followup" : "booking";
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
-  if (!S.careFlow || S.careFlow.kind !== k || S.careFlow.done) {
-    retireCareFlowCard();
-    S.careFlow = { kind: k, step: k === "followup" ? "confirm" : "dept", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", done: false, bookingId: null, origin: "chat" };
-  } else S.careFlow.origin = "chat";
+  if (flowDone("care")) retireCareFlowCard();
+  else if (flowIncomplete("care")) discardFlow("care");
+  S.activeFlow = "care";
+  S.careFlow = { kind: k, step: k === "followup" ? "confirm" : "dept", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", done: false, bookingId: null, origin: "chat" };
   pushFlow("care-flow");
   trace("预约与就诊", "预约看病在对话内办理", "ROUTE-CARE-IN-CHAT", k);
   render();
@@ -993,16 +1040,6 @@ function flowSummaryHTML(kind, text, m) {
     <button class="mini-btn" data-action="open-filled" data-kind="${kind}" data-msg="${id}">看详情</button>
   </section>`;
 }
-function flowParkedHTML(kind, m) {
-  const id = m ? m.id : S.flowMsg[kind] || "";
-  return `<section class="flow-summary parked" data-flow-card="${kind}">
-    <button class="flow-summary-main" data-action="resume-flow" data-kind="${kind}" data-msg="${id}" aria-expanded="false" aria-label="继续办理${esc(FLOW_META[kind].label)}">
-      <i aria-hidden="true">◐</i><span class="flow-summary-copy"><b>${esc(FLOW_META[kind].label)}</b><span>还没办完 · ${esc(flowProgressText(kind))}</span></span><span class="expand-hint">展开⌄</span>
-    </button>
-    <button class="mini-btn" data-action="resume-flow" data-kind="${kind}" data-msg="${id}">继续办理</button>
-  </section>`;
-}
-
 let msgSeq = 0;
 function pushMsg(who, html, kind, tone) {
   const m = { id: ++msgSeq, who, html: html || "", kind: kind || "text" };
@@ -1249,17 +1286,14 @@ function goBack() {
 
 /* ---------- 对话首页：唯一输入栏 ---------- */
 
-/* 四个入口芯片统一渲染：toggle 语义——点开卡、再点同一下收起。
-   状态徽标与卡片同步：正在办（展开中）/ 已收起（未完成，点按继续） */
+/* 四个入口芯片统一渲染：点开卡片，再点同一下整卡消失。
+   只有当前正在办的芯片高亮；没有中间状态徽标。 */
 function flowChipHTML(kind, action, label, iconName) {
-  const st = S.activeFlow === kind && flowIncomplete(kind) ? "active"
-    : S.parkedFlows.includes(kind) && flowIncomplete(kind) ? "parked" : "";
-  const badge = st === "active" ? `<i class="chip-badge" aria-label="正在办，再点一次收起">● 正在办</i>`
-    : st === "parked" ? `<i class="chip-badge parked" aria-label="已收起，还没办完，点按继续">◐ 已收起</i>` : "";
-  const title = st === "active" ? "再点一次收起，进度保留" : st === "parked" ? "点按继续办理" : label;
-  return `<button class="chip-btn strong flow-${kind} ${st}" data-action="${action}" data-flow="${kind}" data-toggle="1" aria-pressed="${st === "active"}" title="${title}"><span class="chip-ico">${icon(iconName, 16)}</span><span class="chip-label">${label}</span>${badge}</button>`;
+  const active = S.activeFlow === kind && flowIncomplete(kind);
+  const badge = active ? `<i class="chip-badge" aria-label="正在办，再点一次退出">● 正在办</i>` : "";
+  const title = active ? "再点一次退出" : label;
+  return `<button class="chip-btn strong flow-${kind} ${active ? "active" : ""}" data-action="${action}" data-flow="${kind}" data-toggle="1" aria-pressed="${active}" title="${title}"><span class="chip-ico">${icon(iconName, 16)}</span><span class="chip-label">${label}</span>${badge}</button>`;
 }
-
 function viewChat() {
   seedChat();
   const d = todayBadge();
@@ -1303,14 +1337,13 @@ function renderMessage(m) {
   if (kind) {
     const isCurrent = S.flowMsg[kind] === m.id;
     if (m.snapshot && !m.expanded) return `<div class="flow-wrap collapsed-wrap${highlight}" data-message-id="${m.id}">${flowSummaryHTML(kind, m.snapshot, m)}</div>`;
-    /* 先判完成再判收起：识别/检查中途 toggle 收起、后台跑完后，
-       行要变结果摘要，不能还写「还没办完」 */
     if (isCurrent && S.activeFlow !== kind && flowDone(kind) && !m.expanded) return `<div class="flow-wrap collapsed-wrap${highlight}" data-message-id="${m.id}">${flowSummaryHTML(kind, flowSummaryText(kind), m)}</div>`;
-    if (isCurrent && S.parkedFlows.includes(kind) && S.activeFlow !== kind) return `<div class="flow-wrap collapsed-wrap${highlight}" data-message-id="${m.id}">${flowParkedHTML(kind, m)}</div>`;
     if (m.snapshot && m.expanded) {
       ensureFlowInstance(kind, m);
-      return `<div class="flow-wrap${highlight}" data-flow-card="${kind}" data-message-id="${m.id}">${decorateFlowHTML(m.instance.html, kind, m.id)}</div>`;
+      return `<div class="flow-wrap${highlight}" data-flow-card="${kind}" data-message-id="${m.id}">${decorateFlowHTML(m.instance.html, kind, m.id, true)}</div>`;
     }
+    /* 不是当前正在办、也不是已完成结果的卡不显示 */
+    if (!isCurrent || (S.activeFlow !== kind && !flowDone(kind))) return "";
     return `<div class="flow-wrap${highlight}" data-flow-card="${kind}" data-message-id="${m.id}">${decorateFlowHTML(flowCardHTML(kind), kind, m.id)}</div>`;
   }
   if (m.kind === "service-flow") return `<div class="flow-wrap${highlight}" data-message-id="${m.id}">${serviceFlowHTML()}</div>`;
@@ -1358,14 +1391,22 @@ function beginReport(source) {
 }
 function startReport(source, toggle) { requestFlow("report", { source: source || null, toggle: !!toggle }); }
 function chooseReportSource(source) {
-  const wasNear = nearBottom();
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
+  if (S.activeFlow === "report" && S.reportFlow && S.reportFlow.stage === "parsing" && S.reportFlow.source === source) {
+    render(); locateFlow("report"); return;
+  }
+  collapseCompletedFlows("report");
+  discardActiveFlow("report");
+  if (flowIncomplete("report")) discardFlow("report");
+  if (flowDone("report")) { snapshotFlow("report"); delete S.flowMsg.report; }
+  S.activeFlow = "report";
   S.reportFlow = { stage: "parsing", source, archived: false };
+  const parsingFlow = S.reportFlow;
   pushFlow("report-flow");
   pushMsgBeforeFlow("report", `已上传报告（${REPORT_SOURCES[source]}）：血常规 + 生化报告（演示）`);
   trace("报告说明", `报告已上传，开始自动识别（${REPORT_SOURCES[source]}）`, "ROUTE-REPORT-AUTO", "识别报告类型、指标、参考范围与是否最新");
   render(); locateFlow("report");
-  if (typeof setTimeout !== "undefined") setTimeout(() => { if (S.reportFlow && S.reportFlow.stage === "parsing") finishReportParse(); }, 900);
+  if (typeof setTimeout !== "undefined") setTimeout(() => { if (S.reportFlow === parsingFlow && S.reportFlow.stage === "parsing") finishReportParse(); }, 900);
 }
 function finishReportParse() {
   if (!S.reportFlow || S.reportFlow.stage !== "parsing") return;
@@ -1395,13 +1436,15 @@ function reportFlowHTML() {
       <button data-action="report-source" data-source="camera"><b>拍照</b></button>
       <button data-action="report-source" data-source="album"><b>相册</b></button>
       <button data-action="report-source" data-source="pdf"><b>PDF</b></button>
-    </div><p class="note">上传后我会自动识别报告类型、指标和参考范围，再一项项说明。</p></section>`;
+    </div><p class="note">上传后我会自动识别报告类型、指标和参考范围，再一项项说明。</p>
+    <div class="flow-tools"><span class="flow-tools-hint">点上方入口也可退出</span><span class="flow-tools-right"><button data-action="exit-flow" data-kind="report">退出</button></span></div></section>`;
   if (f.stage === "parsing") return `<section class="flow-card">${flowHead("健康报告", "正在识别")}
     <div class="progress-list compact-steps">
       <div class="done">✓ 已收到（${REPORT_SOURCES[f.source] || "文件"}）</div>
       <div class="doing"><span class="spinner"></span>识别指标与参考范围</div>
       <div>确认报告日期，生成说明</div>
-    </div><p class="note">这是演示报告，识别过程为模拟。</p></section>`;
+    </div><p class="note">这是演示报告，识别过程为模拟。</p>
+    <div class="flow-tools"><span class="flow-tools-hint">退出后下次从头开始</span><span class="flow-tools-right"><button data-action="exit-flow" data-kind="report">退出</button></span></div></section>`;
   const r = S.reports[0], old = S.reports[1];
   const freshOld = checkFreshness(old.date, "2026-12-29", 90);
   const abnormal = reportAbnormalItems(r);
@@ -1548,14 +1591,17 @@ function previsitFlowHTML() {
     <div class="choice-grid">${step.options.map(([v, label]) => `<button data-action="previsit-answer" data-value="${v}" data-label="${esc(label)}"><b>${esc(label)}</b></button>`).join("")}</div>
     <div class="flow-tools">
       ${f.step > 0 ? `<button data-action="previsit-back">上一步</button>` : `<span class="flow-tools-hint">也可以打字回答</span>`}
-      <span class="flow-tools-right"><button data-action="exit-flow">退出</button></span>
+      <span class="flow-tools-right"><button data-action="exit-flow" data-kind="previsit">退出</button></span>
     </div></section>`;
 }
 
 /* ---------- 药品确认与后台检查（对话内） ---------- */
 function beginMed(trigger, edit) {
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
-  if (edit && S.medFlow) { S.medFlow.stage = "edit"; pushFlow("med-flow"); render(); return; }
+  if (edit && S.medFlow) {
+    if (!Array.isArray(S.medFlow.medsBefore)) S.medFlow.medsBefore = S.profile.meds.slice();
+    S.medFlow.stage = "edit"; pushFlow("med-flow"); render(); return;
+  }
   S.medFlow = { stage: "confirm", verdicts: null, reminders: [] };
   pushFlow("med-flow");
   trace("用药安全检查", "用药确认流程启动", "ROUTE-MED-CONFIRM", trigger || "对话入口");
@@ -1598,13 +1644,14 @@ function medFlowHTML() {
     <div class="med-group"><h4>平时长期吃的药（${S.profile.meds.length} 种）</h4><ul class="med-confirm compact-list">${longTerm || "<li>暂无平时用药</li>"}</ul></div>
     <div class="med-group pending"><h4>这次新开的药（${S.rxRows.length} 种）</h4><ul class="med-confirm compact-list">${pendingRx}</ul>
     <p class="note">阿莫西林、铝碳酸镁属于本次新处方，不在平时用药里；检查后也不会自动加入。</p></div>
-    <div class="flow-actions"><button class="btn" data-action="med-confirm">确认平时用药</button><button class="btn ghost" data-action="med-edit">修改平时用药</button></div></section>`;
+    <div class="flow-actions"><button class="btn" data-action="med-confirm">确认平时用药</button><button class="btn ghost" data-action="med-edit">修改平时用药</button><button class="btn ghost" data-action="exit-flow" data-kind="med">退出</button></div></section>`;
   if (f.stage === "edit") return `<section class="flow-card">${flowHead("平时用药", "修改平时用药")}
     <p class="note">这里只改平时用药；这次新开的药保持不变。</p>
     <div class="chips med-edit">${Object.entries(DRUGS).map(([k, d]) => `<button class="chip ${S.profile.meds.includes(k) ? "on" : ""}" data-action="med-toggle" data-drug="${k}">${d.name}</button>`).join("")}</div>
     <div class="flow-actions"><button class="btn" data-action="med-save">保存并检查</button><button class="btn ghost" data-action="med-cancel-edit">取消</button></div></section>`;
   if (f.stage === "checking") return `<section class="flow-card">${flowHead("用药安全检查", "正在检查")}
-    <div class="progress-list compact-steps"><div class="done">✓ 已确认平时用药</div><div class="doing"><span class="spinner"></span>检查这次新开的药与过敏、慢病、药物相互作用</div><div>生成结果和依据</div></div></section>`;
+    <div class="progress-list compact-steps"><div class="done">✓ 已确认平时用药</div><div class="doing"><span class="spinner"></span>检查这次新开的药与过敏、慢病、药物相互作用</div><div>生成结果和依据</div></div>
+    <div class="flow-tools"><span class="flow-tools-hint">退出后下次从头开始</span><span class="flow-tools-right"><button data-action="exit-flow" data-kind="med">退出</button></span></div></section>`;
   const verdicts = f.verdicts || [];
   const reds = verdicts.filter((v) => v.level === "RED"), yellows = verdicts.filter((v) => v.level === "YELLOW"), greens = verdicts.filter((v) => v.level === "GREEN");
   const verdictRow = (v) => {
@@ -1628,14 +1675,13 @@ function medFlowHTML() {
 const CARE_DEPTS = ["呼吸内科", "全科门诊", "内分泌科", "心内科"];
 const CARE_TIMES = ["明天 09:30", "明天 14:00", "后天 09:00", "后天 15:30"];
 function openCarePage(kind) {
-  if (S.activeFlow && S.activeFlow !== "care" && flowIncomplete(S.activeFlow)) parkActiveFlow();
+  discardActiveFlow("care");
+  if (flowDone("care")) retireCareFlowCard();
+  else if (flowIncomplete("care")) discardFlow("care");
   if (S.activeFlow === "care") S.activeFlow = null;
   S.tab = "care"; S.view = null; S.stack = []; S.overlay = null; S.profileEditing = false;
   const k = kind === "doctor" ? "doctor" : kind === "followup" ? "followup" : "booking";
-  if (!S.careFlow || S.careFlow.kind !== k || S.careFlow.done) {
-    retireCareFlowCard();
-    S.careFlow = { kind: k, step: k === "followup" ? "confirm" : "dept", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", done: false, bookingId: null, origin: "page" };
-  } else S.careFlow.origin = "page";
+  S.careFlow = { kind: k, step: k === "followup" ? "confirm" : "dept", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", done: false, bookingId: null, origin: "page" };
   pendingScroll = { mode: "top", y: 0 };
   trace("预约与就诊", "预约与就诊在页面内办理", "ROUTE-CARE-IN-PAGE", k);
   render();
@@ -1664,13 +1710,13 @@ function carePanelHTML(inChat) {
   } else if (f.step === "time") {
     body = `<p class="compact-p"><b>${esc(f.dept)}</b> · 选择就诊时间（演示时间）：</p>
       <div class="choice-grid">${CARE_TIMES.map((t) => `<button class="${f.time === t ? "sel" : ""}" data-action="care-pick" data-field="time" data-value="${t}"><b>${t}</b></button>`).join("")}</div>
-      <div class="flow-actions"><button class="btn" data-action="care-next" data-step="confirm">确认信息</button><button class="btn ghost" data-action="care-next" data-step="dept">上一步</button></div>`;
+      <div class="flow-actions"><button class="btn" data-action="care-next" data-step="confirm">确认信息</button><button class="btn ghost" data-action="care-next" data-step="dept">上一步</button><button class="btn ghost" data-action="care-close-panel">退出</button></div>`;
   } else {
     body = `<div class="kv"><span>科室</span><b>${esc(f.dept)} · ${esc(f.doctor)}</b></div>
       <div class="kv"><span>时间</span><b>${esc(f.time)}</b></div>
       <div class="kv"><span>就诊人</span><b>${esc(S.user.name)}（演示患者）</b></div>
       <p class="note">演示预约不会收费，未连接真实医院；成功后预约卡会保存到对话。</p>
-      <div class="flow-actions"><button class="btn" data-action="care-confirm-page">确认预约</button><button class="btn ghost" data-action="care-next" data-step="time">上一步</button></div>`;
+      <div class="flow-actions"><button class="btn" data-action="care-confirm-page">确认预约</button><button class="btn ghost" data-action="care-next" data-step="time">上一步</button><button class="btn ghost" data-action="care-close-panel">退出</button></div>`;
   }
   const steps = f.kind === "followup" ? "" : `<span class="tag">${f.step === "dept" ? "1/3 科室" : f.step === "time" ? "2/3 时间" : "3/3 确认"}</span>`;
   return `<section class="${inChat ? "flow-card" : "card care-panel"}" id="carePanel"><div class="flow-head"><div><span class="flow-kicker">预约看病</span><h3>${title}</h3></div>${steps}</div>${body}</section>`;
@@ -2285,7 +2331,7 @@ function bindDiaryValidation() {
 const ACTIONS = {
   "send-code": (el) => { el.textContent = "验证码已发送"; el.disabled = true; toast("验证码已发送（演示版任意 6 位可登录）"); },
   "login": () => {
-    if (!$("agree") || !$("agree").checked) { showResult("loginErr", `<div class="alert red"><p>请先勾选同意《用户协议》与《隐私政策》。未完成同意说明时，不能进入健康对话。</p></div>`); return; }
+    if (!$("agree") || !$("agree").checked) { showResult("loginErr", `<div class="alert red"><p>请先勾选同意《用户协议》与《隐私政策》。还没勾选同意说明时，不能进入健康对话。</p></div>`); return; }
     if (!$("loginPhone").value.trim() || !$("loginCode").value.trim()) { showResult("loginErr", `<div class="alert amber"><p>请输入手机号与验证码，或用演示账号进入。</p></div>`); return; }
     loginSuccess("手机号验证码登录，同意说明已确认");
   },
@@ -2345,8 +2391,10 @@ const ACTIONS = {
   },
   "care-booking": () => requestCare("booking"),
   "collapse-flow": (el) => {
-    const id = el.dataset.msg ? Number(el.dataset.msg) : S.flowMsg[el.dataset.kind];
-    collapseFlow(el.dataset.kind, id);
+    const kind = el.dataset.kind;
+    const id = el.dataset.msg ? Number(el.dataset.msg) : S.flowMsg[kind];
+    if (id === S.flowMsg[kind] && flowIncomplete(kind)) { exitFlow(kind); return; }
+    collapseFlow(kind, id);
     setHighlight(id);
     S.lastLocateSelector = messageSelector(id);
     pendingScroll = { mode: "selector", selector: S.lastLocateSelector, behavior: "smooth" };
@@ -2378,7 +2426,7 @@ const ACTIONS = {
   "add-new-chat": () => {
     const doNew = () => {
       S.messages = []; S.flow = null; S.reportFlow = null; S.medFlow = null; S.serviceFlow = null; S.careFlow = null; S.reportContext = null;
-      S.activeFlow = null; S.parkedFlows = []; S.flowMsg = {}; S.pendingFlowStart = null; pendingIntent = null; S.highlightMessageId = null; S.highlightSection = null; S.filledMessageId = null; S.evidenceMessageId = null;
+      S.activeFlow = null; S.flowMsg = {}; S.pendingFlowStart = null; pendingIntent = null; S.highlightMessageId = null; S.highlightSection = null; S.filledMessageId = null; S.evidenceMessageId = null;
       S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null; S.confirm = null; S.nudgeDismissed = false;
       setFollowups([{ label: "解读报告", action: "start-report" }, { label: "问症状", action: "start-previsit" }, { label: "确认用药", action: "start-med" }]);
       seedChat(); pendingScroll = { mode: "top", y: 0 };
@@ -2411,14 +2459,13 @@ const ACTIONS = {
   "start-previsit": (el) => startPrevisit("快捷入口", !!(el && el.dataset && el.dataset.toggle)),
   "previsit-answer": (el) => previsitAnswer(el.dataset.value, el.dataset.label),
   "previsit-back": () => { if (S.flow && S.flow.step > 0) { S.flow.step -= 1; delete S.flow.answers[PREVISIT_STEPS[S.flow.step].key]; if (S.flow.history) S.flow.history.pop(); trace("就诊前先问清", "上一步", "PREVISIT-BACK", `回到第 ${S.flow.step + 1} 步`); render(); } },
-  "exit-flow": () => {
-    if (S.flow) trace("就诊前先问清", "用户退出就诊前问诊", "PREVISIT-EXIT", `停在第 ${S.flow.step + 1} 步`);
-    S.flow = null; if (S.activeFlow === "previsit") S.activeFlow = null;
-    S.parkedFlows = S.parkedFlows.filter((k) => k !== "previsit");
-    delete S.flowMsg.previsit;
-    S.messages = S.messages.filter((m) => m.kind !== "previsit-flow");
-    pushMsg("coco", "已退出。需要时告诉我症状，我再陪您一步步确认。", "text", "process");
-    render(); /* 停留在原位置 */
+  "exit-flow": (el) => {
+    const kind = (el && el.dataset && el.dataset.kind) || S.activeFlow || "previsit";
+    if (S.flowMsg[kind] && el && el.dataset && el.dataset.msg && Number(el.dataset.msg) !== S.flowMsg[kind]) {
+      collapseFlow(kind, Number(el.dataset.msg)); render(); return;
+    }
+    trace(FLOW_META[kind].stage, `用户退出${FLOW_META[kind].label}`, "FLOW-EXIT", "卡片直接消失，下次从头开始");
+    exitFlow(kind);
   },
   "toggle-flow-trace": () => openRecords(null, "检查过程记录"),
   "open-prep": () => navigate("prep"),
@@ -2428,10 +2475,14 @@ const ACTIONS = {
     pushMsgBeforeFlow("med", "平时用药确认无误");
     trace("用药安全检查", "用户确认平时用药，后台检查启动", "RULE-MED-CONFIRMED", S.profile.meds.map((m) => DRUGS[m].name).join("、"));
     render();
-    if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
+    const checkingFlow = S.medFlow;
+    if (typeof setTimeout !== "undefined") setTimeout(() => { if (S.medFlow === checkingFlow) finishMedCheck(); }, 700);
   },
   "med-edit": () => {
-    if (S.activeFlow === "med" && S.medFlow) { S.medFlow.stage = "edit"; render(); return; }
+    if (S.activeFlow === "med" && S.medFlow) {
+      if (!Array.isArray(S.medFlow.medsBefore)) S.medFlow.medsBefore = S.profile.meds.slice();
+      S.medFlow.stage = "edit"; render(); return;
+    }
     requestFlow("med", { trigger: "修改平时用药", edit: true });
   },
   "med-toggle": (el) => {
@@ -2439,14 +2490,21 @@ const ACTIONS = {
     S.profile.meds = S.profile.meds.includes(k) ? S.profile.meds.filter((m) => m !== k) : [...S.profile.meds, k];
     render();
   },
-  "med-cancel-edit": () => { S.medFlow.stage = S.medFlow.verdicts ? "result" : "confirm"; render(); },
+  "med-cancel-edit": () => {
+    if (Array.isArray(S.medFlow.medsBefore)) S.profile.meds = S.medFlow.medsBefore.slice();
+    delete S.medFlow.medsBefore;
+    S.medFlow.stage = S.medFlow.verdicts ? "result" : "confirm";
+    if (S.medFlow.stage === "result") S.activeFlow = null;
+    render();
+  },
   "med-save": () => {
-    S.profile.version += 1; S.medFlow.stage = "checking";
+    S.profile.version += 1; delete S.medFlow.medsBefore; S.medFlow.stage = "checking"; S.activeFlow = "med";
     pushFlow("med-flow");
     pushMsgBeforeFlow("med", `已修改平时用药：${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}`);
     trace("用药安全检查", `平时用药已修改，健康档案更新为第 ${S.profile.version} 版，自动重新检查`, "RULE-MED-UPDATED", S.profile.meds.join(","));
     render();
-    if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
+    const checkingFlow = S.medFlow;
+    if (typeof setTimeout !== "undefined") setTimeout(() => { if (S.medFlow === checkingFlow) finishMedCheck(); }, 700);
   },
   "evidence": (el) => {
     const i = Number(el.dataset.i);
@@ -2459,11 +2517,14 @@ const ACTIONS = {
   },
   "correct": (el) => { const id = createTicket("用户纠错", "用户标记检查依据不对，关联检查结果 " + (S.lastVerdicts ? S.lastVerdicts[Number(el.dataset.i)].drug : "")); toast(`已请医生确认这条依据（编号 ${id}）`); render(); },
   "start-care": (el) => requestCare("booking", !!(el && el.dataset && el.dataset.toggle)),
-  "resume-flow": (el) => requestFlow(el.dataset.kind, {}),
   "care-pick": (el) => { if (S.careFlow) S.careFlow[el.dataset.field] = el.dataset.value; render(); },
   "care-next": (el) => { if (S.careFlow) S.careFlow.step = el.dataset.step; render(); },
   "care-confirm-page": () => confirmCareBooking(),
-  "care-close-panel": () => { S.careFlow = null; if (S.activeFlow === "care") S.activeFlow = null; S.parkedFlows = S.parkedFlows.filter((k) => k !== "care"); render(); },
+  "care-close-panel": () => {
+    if (flowDone("care")) { S.careFlow = null; if (S.activeFlow === "care") S.activeFlow = null; }
+    else discardFlow("care");
+    render();
+  },
   "care-cancel-booking": (el) => {
     const m = S.messages.find((x) => x.kind === "care-result" && x.booking && x.booking.id === el.dataset.id);
     if (m) m.booking.status = "已取消";
@@ -2478,7 +2539,7 @@ const ACTIONS = {
     if (kind === "prep") navigate("prep");
     else if (kind === "reports") navigate("reports");
     else if (kind === "orders") navigate("orders");
-    else if (S.careFlow && S.careFlow.kind === kind && !S.careFlow.done) { S.careFlow = null; render(); }
+    else if (S.careFlow && S.careFlow.kind === kind && !S.careFlow.done) { discardFlow("care"); render(); }
     else openCarePage(kind);
   },
   "booking-confirm": () => {
@@ -2644,5 +2705,5 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   render();
 }
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { S, DRUGS, fmtUnit, greetingText, stickyBottom, stickyTopOffset, syncStickyGeometry, bindStickyScrollFix, cappedBottomTop, fixStickyStraddle, scrollBelowSticky, pushMsg, pushMsgAfterFlow, appointmentExtraText, appointmentLabel, syncAppointmentOrders, retireCareFlowCard, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, toggleOffFlow, moveFlowMessageToEnd, setHighlight, clearHighlight, flowChipHTML, flowDone, flowIncomplete, collapseFlow, expandFlow, collapseCompletedFlows, locateMessage, locateBooking, locateReport, locateFlowMessage, goHealthSection, pendingScrollState, patientCopy, migratePersistedCopy, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, symptomWordsIn, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe, viewPrivacy, viewOrders };
+  module.exports = { S, DRUGS, fmtUnit, greetingText, stickyBottom, stickyTopOffset, syncStickyGeometry, bindStickyScrollFix, cappedBottomTop, fixStickyStraddle, scrollBelowSticky, pushMsg, pushMsgAfterFlow, appointmentExtraText, appointmentLabel, syncAppointmentOrders, retireCareFlowCard, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, discardFlow, discardActiveFlow, cleanupIncompleteFlows, exitFlow, moveFlowMessageToEnd, setHighlight, clearHighlight, flowChipHTML, flowDone, flowIncomplete, collapseFlow, expandFlow, collapseCompletedFlows, locateMessage, locateBooking, locateReport, locateFlowMessage, goHealthSection, pendingScrollState, patientCopy, migratePersistedCopy, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, symptomWordsIn, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe, viewPrivacy, viewOrders };
 }

@@ -640,9 +640,7 @@ body{background:
 .agent-status-main span{font-size:12px}
 .agent-chips .chip-btn{min-height:36px;padding:6px 12px;font-size:13px;background:rgba(255,255,255,.85)}
 .agent-chips .chip-btn.active{background:linear-gradient(90deg,var(--violet),var(--blue));color:#fff;border-color:transparent}
-.agent-chips .chip-btn.parked{border-style:dashed;color:var(--amber);background:var(--amber-l)}
 .chip-badge{font-style:normal;font-size:12px;font-weight:800;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.28);color:inherit}
-.chip-badge.parked{background:rgba(138,93,13,.14)}
 
 /* 灵动岛悬浮胶囊输入框 */
 .composer{
@@ -725,7 +723,7 @@ body{background:
 .verdict-list{margin-bottom:6px;border-radius:14px}
 .boundary{font-size:12px;line-height:1.5;padding:8px 10px}
 
-/* 单一活跃：已完成/已暂存一行摘要 */
+/* 单一活跃：已完成结果一行摘要 */
 .flow-summary{
   display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;
   background:rgba(255,255,255,.82);backdrop-filter:blur(12px);
@@ -736,8 +734,6 @@ body{background:
 .flow-summary-main i{font-style:normal;width:20px;height:20px;flex:none;border-radius:50%;
   display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;
   background:var(--green-l);color:var(--green)}
-.flow-summary.parked{border-style:dashed;background:var(--amber-surface)}
-.flow-summary.parked .flow-summary-main i{background:var(--amber-l);color:var(--amber)}
 .flow-summary .mini-btn{min-height:32px;padding:4px 12px;font-size:12px;flex:none}
 .flow-prompt-card{padding:12px 14px;border-radius:20px;border:1.5px solid var(--amber-border);background:linear-gradient(180deg,#fffdf4,#fff);box-shadow:var(--shadow-card);font-size:14px}
 .care-result{border-radius:20px}
@@ -1118,7 +1114,6 @@ html{scroll-padding-top:148px}
 .flow-summary-copy b{flex:none}
 .flow-summary-copy>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .expand-hint{flex:none;font-size:12px;font-weight:800;color:var(--blue);padding:3px 7px;border-radius:999px;background:var(--blue-l)}
-.flow-summary.parked .expand-hint{color:var(--amber);background:var(--amber-l)}
 .care-result-actions{align-items:center}
 .locate-highlight{animation:locatePulse 2.4s ease both}
 @keyframes locatePulse{
@@ -1316,8 +1311,7 @@ html{scroll-padding-top:var(--sticky-offset)}
 }
 
 /* ============================================================
-   v7.4 入口 toggle：芯片状态与卡片同步
-   正在办=实心渐变（再点收起）；已收起=虚线琥珀（点按继续）
+   v7.5 四入口开关：点开卡片，再点同一下整卡消失
+   只有正在办的芯片高亮，没有中间状态样式
    ============================================================ */
-.agent-chips .chip-btn.parked .chip-ico{color:var(--amber)}
 .agent-chips .chip-btn:focus-visible{outline:3px solid rgba(36,86,214,.4);outline-offset:2px}

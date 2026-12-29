@@ -300,9 +300,14 @@ S.returnScrollY = 0;
 /* v5 单一活跃任务：同一时间只展开一个流程卡 */
 S.activeFlow = null; S.parkedFlows = []; S.flowMsg = {}; S.pendingFlowStart = null;
 S.careFlow = null; S.careSeq = 0;
+S.appointments = [
+  { id: "APT-SEED-FOLLOWUP", type: "复诊", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", status: "待就诊", seq: 1 },
+  { id: "APT-SEED-JAN", type: "复诊", dept: "呼吸内科", doctor: "普通门诊", time: "2027-01-08 上午", status: "待就诊", seq: 0 },
+];
+S.appointmentSeq = 1;
 let pendingScroll = { mode: "preserve", y: 0 };
 const STORAGE_KEY = "cococare-v4-state-v1";
-const PERSIST_FIELDS = ["loggedIn","tab","view","stack","user","consultant","profile","persona","memories","diary","metrics","reminders","orders","family","tickets","consent","visitEvents","reports","archivedReports","notifications","messages","trace","flow","reportFlow","medFlow","serviceFlow","reportContext","rxRows","lastVerdicts","prepDone","loopClosed","evalDone","apiDown","doseRecord","matters","followups","nudgeDismissed","openSections","evidenceOpen","profileEditSection","activeFlow","parkedFlows","flowMsg","pendingFlowStart","careFlow","careSeq"];
+const PERSIST_FIELDS = ["loggedIn","tab","view","stack","user","consultant","profile","persona","memories","diary","metrics","reminders","orders","family","tickets","consent","visitEvents","reports","archivedReports","notifications","messages","trace","flow","reportFlow","medFlow","serviceFlow","reportContext","rxRows","lastVerdicts","prepDone","loopClosed","evalDone","apiDown","doseRecord","matters","followups","nudgeDismissed","openSections","evidenceOpen","profileEditSection","activeFlow","parkedFlows","flowMsg","pendingFlowStart","careFlow","careSeq","appointments","appointmentSeq"];
 let restoredState = false;
 function storage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (e) { return null; } }
 function saveState() {
@@ -327,6 +332,12 @@ function loadState() {
     if (!S.flowMsg || typeof S.flowMsg !== "object") S.flowMsg = {};
     if (S.pendingFlowStart === undefined) S.pendingFlowStart = null;
     if (S.careFlow === undefined) S.careFlow = null;
+    if (!Array.isArray(S.appointments) || !S.appointments.length) {
+      S.appointments = (S.orders || []).filter((o) => o.type === "挂号" && o.status === "待就诊")
+        .map((o, i) => ({ id: o.bookingId || ("APT-RESTORED-" + i), type: "复诊", dept: String(o.desc || "呼吸内科").split(" · ")[0], doctor: "普通门诊", time: o.when, status: o.status, seq: 1 - i }));
+      if (!S.appointments.length) S.appointments = [{ id: "APT-SEED-FOLLOWUP", type: "复诊", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", status: "待就诊", seq: 1 }];
+    }
+    if (typeof S.appointmentSeq !== "number") S.appointmentSeq = Math.max(1, ...S.appointments.map((a) => a.seq || 0));
     restoredState = true;
     return true;
   } catch (e) { return false; }
@@ -407,6 +418,48 @@ function snapshotFlow(kind) {
   const m = S.messages.find((x) => x.id === id);
   if (m && !m.snapshot) m.snapshot = flowSummaryText(kind);
 }
+function activeAppointments() {
+  return (S.appointments || []).filter((a) => a.status === "待就诊")
+    .slice().sort((a, b) => (b.seq || 0) - (a.seq || 0));
+}
+function latestAppointment() { return activeAppointments()[0] || null; }
+function appointmentExtraText() {
+  const n = activeAppointments().length;
+  return n > 1 ? ` · 另有 ${n - 1} 条` : "";
+}
+function appointmentStatusText() {
+  const a = latestAppointment();
+  if (!a) return "暂无就诊安排";
+  return `${a.time} ${a.type}${appointmentExtraText()}`;
+}
+function appointmentReminderText() {
+  const a = latestAppointment();
+  if (!a) return "暂无就诊安排";
+  return `${a.time} ${a.dept}${a.type}${appointmentExtraText()}`;
+}
+function appointmentCareSubtitle() {
+  const a = latestAppointment();
+  if (!a) return "暂无待就诊安排，可新建预约";
+  return `最新：${a.time} ${a.dept} · ${a.type}${appointmentExtraText()}`;
+}
+function upsertAppointment(appt) {
+  S.appointments = (S.appointments || []).filter((a) => a.id !== appt.id);
+  S.appointments.unshift(appt);
+  return appt;
+}
+function collapseFlow(kind) {
+  if (!flowDone(kind)) return false;
+  snapshotFlow(kind);
+  if (S.activeFlow === kind) S.activeFlow = null;
+  return true;
+}
+function collapseCompletedFlows(exceptKind) {
+  let changed = false;
+  Object.keys(FLOW_META).forEach((kind) => {
+    if (kind !== exceptKind && flowDone(kind)) changed = collapseFlow(kind) || changed;
+  });
+  return changed;
+}
 function parkActiveFlow() {
   const cur = S.activeFlow; if (!cur) return;
   if (flowIncomplete(cur)) { if (!S.parkedFlows.includes(cur)) S.parkedFlows.push(cur); }
@@ -421,17 +474,24 @@ function nearBottom() {
 function maybeScrollChat(wasNear) { if (wasNear) scrollChat(); }
 function locateFlow(kind) {
   if (typeof document === "undefined" || !document.querySelector) return;
-  const el = document.querySelector(`[data-flow-card="${kind}"]`);
-  if (el && el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  const go = () => {
+    const el = document.querySelector(`[data-flow-card="${kind}"]`);
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(go); else go();
 }
 function locatePrompt() {
   if (typeof document === "undefined" || !document.querySelector) return;
-  const el = document.querySelector('[data-flow-card="prompt"]');
-  if (el && el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  const go = () => {
+    const el = document.querySelector('[data-flow-card="prompt"]');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(go); else go();
 }
 function clearPrompt() { S.messages = S.messages.filter((m) => m.kind !== "flow-prompt"); S.pendingFlowStart = null; }
 function beginFlow(kind, variant) {
   /* 真正启动/恢复一个流程：先收起旧的已完成卡，位置按时序追加新卡 */
+  collapseCompletedFlows(kind);
   clearPrompt();
   if (S.activeFlow && S.activeFlow !== kind) parkActiveFlow();
   S.parkedFlows = S.parkedFlows.filter((k) => k !== kind);
@@ -465,14 +525,29 @@ function requestFlow(kind, variant) {
   }
   beginFlow(kind, variant);
 }
+function pendingLabel(pend) { return pend.kind === "care" ? "就医安排" : FLOW_META[pend.kind].label; }
+function requestCare(kind) {
+  const careKind = kind || "booking";
+  const cur = S.activeFlow;
+  if (cur && flowIncomplete(cur)) {
+    S.pendingFlowStart = { kind: "care", variant: { careKind } };
+    S.messages = S.messages.filter((m) => m.kind !== "flow-prompt");
+    pushMsg("coco", "", "flow-prompt");
+    S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
+    render(); locatePrompt(); return;
+  }
+  collapseCompletedFlows();
+  openCarePage(careKind);
+}
 function flowPromptHTML() {
   const pend = S.pendingFlowStart, cur = S.activeFlow;
   if (!pend || !cur) return "";
+  const parkLabel = pend.kind === "care" ? "暂存当前，去就医安排" : "暂存当前，开始新的";
   return `<section class="flow-prompt-card" data-flow-card="prompt">
-    <p class="compact-p"><b>「${FLOW_META[cur].label}」还没完成</b>（${esc(flowProgressText(cur))}）。先完成它，还是暂存进度、开始「${FLOW_META[pend.kind].label}」？</p>
+    <p class="compact-p"><b>「${FLOW_META[cur].label}」还没完成</b>（${esc(flowProgressText(cur))}）。先完成它，还是暂存进度、开始「${pendingLabel(pend)}」？</p>
     <div class="flow-actions">
       <button class="btn" data-action="flow-switch-keep">先完成当前</button>
-      <button class="btn ghost" data-action="flow-switch-park">暂存当前，开始新的</button>
+      <button class="btn ghost" data-action="flow-switch-park">${parkLabel}</button>
     </div></section>`;
 }
 function flowSummaryHTML(kind, text) {
@@ -505,6 +580,12 @@ function pushFlow(msgKind) {
   return pushMsg("coco", "", msgKind);
 }
 
+function pushMsgBeforeFlow(kind, html) {
+  const m = { id: ++msgSeq, who: "me", html: html || "", kind: "text" };
+  const idx = S.messages.findIndex((x) => x.id === S.flowMsg[kind]);
+  if (idx >= 0) S.messages.splice(idx, 0, m); else S.messages.push(m);
+  return m;
+}
 function seedChat() {
   if (S.messages.length) return;
   pushMsg("coco", `下午好，<b>${esc(S.user.name)}</b>。我记得您青霉素过敏、糖尿病长期管理中，今天体温 38.4°C。报告、症状、药品或就医安排，直接在这里说，我先核对档案与风险，再给依据和下一步。`);
@@ -515,7 +596,7 @@ function followupsHTML() {
 }
 function nudgeHTML() {
   if (S.nudgeDismissed) return "";
-  return `<section class="nudge"><div><b>今日盯三件</b><span>体温 38.4°C · 18:00 二甲双胍 · 明天 09:30 呼吸内科</span></div>
+  return `<section class="nudge"><div><b>今日盯三件</b><span>体温 38.4°C · 18:00 二甲双胍 · ${esc(appointmentReminderText())}</span></div>
     <button class="mini-btn" data-action="nudge-plan">看安排</button>
     <button class="iconbtn small-x" data-action="nudge-dismiss" aria-label="忽略今日提醒" title="忽略今日提醒">×</button></section>`;
 }
@@ -643,6 +724,12 @@ function shell(mainHTML) {
         <div class="kv kv-meds"><span>长期用药</span><b class="medlist">${p.meds.map((m) => `<span class="medline"><span>${DRUGS[m].name}</span>${DRUGS[m].dose ? `<small>${DRUGS[m].dose}</small>` : ""}</span>`).join("") || "无"}</b></div>
         <button class="btn ghost small block" data-action="tab" data-tab="health">查看完整档案</button>
       </section>
+      <section class="card rail-card"><h3>${icon("calendar", 20)} 今日安排</h3>
+        <div class="kv"><span>就诊</span><b>${esc(appointmentReminderText())}</b></div>
+        <div class="kv"><span>用药</span><b>18:00 二甲双胍片</b></div>
+        <div class="kv"><span>状态</span><b>体温 38.4°C · 发热观察中</b></div>
+        <button class="btn ghost small block" data-action="start-care">查看就医安排</button>
+      </section>
       <section class="card rail-card"><h3>${icon("list", 20)} 安全记录</h3>
         <p class="note">已记录 ${S.trace.length} 条事件。普通使用时不打扰，需要复查时再打开。</p>
         <button class="btn ghost small block" data-action="open-records" data-title="全链路记录">查看记录</button>
@@ -684,14 +771,14 @@ function viewChat() {
   const d = todayBadge();
   return `${topbar()}
   <section class="agent-status" aria-label="Coco 今日状态与快捷入口">
-    <div class="agent-status-main">${mascot()}<div><b>Coco 在线陪您</b><span>体温 38.4°C · 18:00 二甲双胍 · 明天 09:30 复诊</span></div></div>
-    <div class="agent-chips" aria-label="快捷开始">
+    <div class="agent-status-main">${mascot()}<div><b>Coco 在线陪您</b><span>体温 38.4°C · 18:00 二甲双胍 · ${esc(appointmentStatusText())}</span></div></div>
+    <div class="agent-chips" aria-label="快捷开始，可横向滑动">
       ${[["report","start-report","解读报告"],["previsit","start-previsit","AI 预问诊"],["med","start-med","确认用药"]].map(([k,act,label]) => {
         const st = S.activeFlow === k && flowIncomplete(k) ? "active" : S.parkedFlows.includes(k) ? "parked" : "";
-        const badge = st === "active" ? `<i class="chip-badge">进行中</i>` : st === "parked" ? `<i class="chip-badge parked">已暂存</i>` : "";
-        return `<button class="chip-btn strong ${st}" data-action="${act}" data-flow="${k}" aria-pressed="${st === "active"}">${label}${badge}</button>`;
+        const badge = st === "active" ? `<i class="chip-badge" aria-label="进行中">● 进行中</i>` : st === "parked" ? `<i class="chip-badge parked" aria-label="已暂存">◐ 已暂存</i>` : "";
+        return `<button class="chip-btn strong ${st}" data-action="${act}" data-flow="${k}" aria-pressed="${st === "active"}"><span class="chip-label">${label}</span>${badge}</button>`;
       }).join("")}
-      <button class="chip-btn strong" data-action="start-care">就医安排</button>
+      <button class="chip-btn strong ${S.careFlow && !S.careFlow.done ? "active" : ""}" data-action="start-care"><span class="chip-label">就医安排</span>${S.careFlow && !S.careFlow.done ? `<i class="chip-badge" aria-label="进行中">● 进行中</i>` : ""}</button>
     </div>
   </section>
   <section class="hello compact-hello">
@@ -756,10 +843,10 @@ function chooseReportSource(source) {
   const wasNear = nearBottom();
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
   S.reportFlow = { stage: "parsing", source, archived: false };
-  pushMsg("me", `已上传报告（${REPORT_SOURCES[source]}）：血常规 + 生化报告（合成）`);
   pushFlow("report-flow");
+  pushMsgBeforeFlow("report", `已上传报告（${REPORT_SOURCES[source]}）：血常规 + 生化报告（合成）`);
   trace("报告解读", `报告已上传，自动识别路由启动（${REPORT_SOURCES[source]}）`, "ROUTE-REPORT-AUTO", "识别报告类型、指标、参考范围与时效");
-  render(); maybeScrollChat(wasNear);
+  render(); locateFlow("report");
   if (typeof setTimeout !== "undefined") setTimeout(() => { if (S.reportFlow && S.reportFlow.stage === "parsing") finishReportParse(); }, 900);
 }
 function finishReportParse() {
@@ -769,7 +856,7 @@ function finishReportParse() {
   S.reportContext = S.reports[0];
   trace("报告解读", "报告解析完成，生成逐条解读", "RULE-REPORT-STRUCTURE", `${S.reports[0].name} ${S.reports[0].items.length} 项指标`, "good");
   setFollowups([{ label: "归档报告", action: "archive-report" }, { label: "血糖高吗", action: "chat-ask", q: "血糖高吗" }, { label: "安排复诊", action: "start-care" }]);
-  render(); maybeScrollChat(wasNear);
+  render(); /* 卡片顶部锚定，不跳文档底部 */
 }
 
 function reportAbnormalItems(report) {
@@ -816,8 +903,8 @@ function reportFlowHTML() {
     </details>
     ${f.archived
       ? `<div class="receipt compact-receipt">✓ 已归档，可继续追问细节。</div>
-         <div class="flow-actions"><button class="btn" data-action="ask-report-detail">问细节</button><button class="btn ghost" data-action="tab" data-tab="health">看档案</button><button class="btn ghost" data-action="open-records" data-stage="报告解读" data-title="报告解读记录">记录</button></div>`
-      : `<div class="flow-actions"><button class="btn" data-action="archive-report">归档报告</button><button class="btn ghost" data-action="ask-report-detail">问细节</button><button class="btn ghost" data-action="open-records" data-stage="报告解读" data-title="报告解读记录">记录</button></div>`}
+         <div class="flow-actions"><button class="btn" data-action="ask-report-detail">问细节</button><button class="btn ghost" data-action="tab" data-tab="health">看档案</button><button class="btn ghost" data-action="open-records" data-stage="报告解读" data-title="报告解读记录">记录</button><button class="btn ghost" data-action="collapse-flow" data-kind="report">收起</button></div>`
+      : `<div class="flow-actions"><button class="btn" data-action="archive-report">归档报告</button><button class="btn ghost" data-action="ask-report-detail">问细节</button><button class="btn ghost" data-action="open-records" data-stage="报告解读" data-title="报告解读记录">记录</button><button class="btn ghost" data-action="collapse-flow" data-kind="report">收起</button></div>`}
     </section>`;
 }
 
@@ -834,6 +921,8 @@ function archiveReport() {
   addMatter("带报告门诊复评", "明天 09:30", "待就诊");
   trace("报告解读", `报告归档完成，档案升级 v${S.profile.version}`, "RULE-REPORT-ARCHIVE", S.reports[0].name, "good");
   setFollowups([{ label: "血糖高吗", action: "chat-ask", q: "血糖高吗" }, { label: "看健康档案", action: "tab-health" }, { label: "就医准备", action: "open-prep" }]);
+  const archivedMsg = S.messages.find((m) => m.id === S.flowMsg.report);
+  if (archivedMsg && archivedMsg.snapshot) archivedMsg.snapshot = flowSummaryText("report");
   pushMsg("coco", `已归档。之后您问这份报告的任何指标，我都会引用同一份报告回答，并标明依据。`);
   render(); /* 点卡片归档：停留在原卡位置 */
 }
@@ -913,7 +1002,7 @@ function previsitFlowHTML() {
     <p><b>您刚才选择的情况属于急诊红旗。</b>我已停止常规预问诊，请现在前往急诊或拨打 <b>120</b>，不要等待线上回复。</p>
     <div class="receipt danger">携带信息：${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、长期用药 ${S.profile.meds.map((m) => DRUGS[m].name).join("、")}。</div>
     ${answeredHTML(f)}
-    <div class="flow-actions"><button class="btn ghost" data-action="exit-flow">结束预问诊</button></div>
+    <div class="flow-actions"><button class="btn ghost" data-action="exit-flow">结束预问诊</button><button class="btn ghost" data-action="collapse-flow" data-kind="previsit">收起</button></div>
     ${safetySummary("AI 预问诊", "红旗已中止")}</section>`;
   if (f.done) return `<section class="flow-card">${flowHead("AI 预问诊", "分诊建议", "已完成")}
     <div class="triage-main"><span>建议科室</span><strong>呼吸内科</strong><small>今天或明天门诊复评</small></div>
@@ -924,7 +1013,7 @@ function previsitFlowHTML() {
       <p class="note">带医保卡、近期报告、长期用药清单；记录体温变化。出现胸痛、呼吸困难、咯血或体温达到 39.5°C，立即急诊。</p>
       <p class="boundary">${BOUNDARY}</p>
     </details>
-    <div class="flow-actions"><button class="btn" data-action="open-prep">就医准备</button><button class="btn ghost" data-action="open-records" data-stage="AI 预问诊" data-title="AI 预问诊记录">记录</button></div></section>`;
+    <div class="flow-actions"><button class="btn" data-action="open-prep">就医准备</button><button class="btn ghost" data-action="open-records" data-stage="AI 预问诊" data-title="AI 预问诊记录">记录</button><button class="btn ghost" data-action="collapse-flow" data-kind="previsit">收起</button></div></section>`;
   const step = PREVISIT_STEPS[f.step];
   const pct = Math.round((f.step + 1) / PREVISIT_STEPS.length * 100);
   return `<section class="flow-card">${flowHead("AI 预问诊", step.q, `${f.step + 1} / ${PREVISIT_STEPS.length}`)}
@@ -964,7 +1053,7 @@ function finishMedCheck() {
   if (verdicts.some((v) => v.level === "RED") && !S.tickets.some((t) => t.type === "红灯药品待确认")) {
     createTicket("红灯药品待确认", "阿莫西林与青霉素过敏冲突，已阻断且未生成提醒，待开方医生更换");
   }
-  render(); maybeScrollChat(wasNear);
+  render(); /* 卡片顶部锚定，不跳文档底部 */
 }
 
 function medShortConclusion(v) {
@@ -1007,7 +1096,7 @@ function medFlowHTML() {
     <p class="compact-p"><b>结论：</b>${reds.length ? `${reds.length} 种红灯阻断` : "无红灯"}${yellows.length ? `，${yellows.length} 种黄灯谨慎` : ""}${greens.length ? `，${greens.length} 种绿灯` : ""}。</p>
     <div class="verdict-list">${verdicts.map(verdictRow).join("")}</div>
     <p class="note">只针对本次处方；长期用药仍 ${S.profile.meds.length} 种，提醒不含红灯药。</p>
-    <div class="safety-line"><span>✓ 规则引擎判定 · 已记录 ${S.trace.filter((e) => e.stage === "药品核验").length} 步</span><span class="safety-actions"><button class="mini-btn" data-action="med-edit">改长期用药</button><button class="mini-btn" data-action="open-records" data-stage="药品核验" data-title="药品核验记录">查看记录</button></span></div></section>`;
+    <div class="safety-line"><span>✓ 规则引擎判定 · 已记录 ${S.trace.filter((e) => e.stage === "药品核验").length} 步</span><span class="safety-actions"><button class="mini-btn" data-action="med-edit">改长期用药</button><button class="mini-btn" data-action="open-records" data-stage="药品核验" data-title="药品核验记录">查看记录</button><button class="mini-btn" data-action="collapse-flow" data-kind="med">收起</button></span></div></section>`;
 }
 
 /* ---------- 就医服务：页面内完成，结果回对话 ---------- */
@@ -1064,8 +1153,10 @@ function confirmCareBooking() {
   const when = f.kind === "followup" ? "2027-01-08 上午" : f.time;
   const dept = f.kind === "followup" ? "呼吸内科" : f.dept;
   S.orders.unshift({ type: "挂号", desc: `${dept} · ${f.doctor}`, when, status: "待就诊", bookingId: id });
+  upsertAppointment({ id, type: f.kind === "followup" ? "复诊" : "新预约", dept, doctor: f.doctor, time: when, status: "待就诊", seq: ++S.appointmentSeq });
   if (!S.visitEvents.some((v) => v.id === "V-" + id)) S.visitEvents.unshift({ id: "V-" + id, date: "2026-12-30", dept: dept + "（合成）", status: "待就诊", meds: "待医生确认" });
   addMatter(dept + "门诊", when, "待就诊");
+  collapseCompletedFlows();
   const m = pushMsg("coco", "", "care-result");
   m.booking = { id, dept, doctor: f.doctor, time: when, status: "待就诊" };
   setFollowups([{ label: "就医准备", action: "open-prep" }, { label: "看健康档案", action: "tab-health" }]);
@@ -1076,13 +1167,13 @@ function serviceFlowHTML() {
   const f = S.serviceFlow || { kind: "menu" };
   if (f.kind === "menu") return `<section class="flow-card">${flowHead("就医服务", "您想先安排什么？")}
     <div class="choice-grid">
-      <button data-action="care-kind" data-kind="booking"><b>预约挂号</b><small>明天 09:30 呼吸内科</small></button>
+      <button data-action="care-kind" data-kind="booking"><b>预约挂号</b><small>${esc(appointmentCareSubtitle())}</small></button>
       <button data-action="care-kind" data-kind="doctor"><b>科室建议</b><small>按症状匹配</small></button>
       <button data-action="care-kind" data-kind="followup"><b>复诊安排</b><small>下一次复诊</small></button>
       <button data-action="open-prep"><b>就医准备</b><small>带齐材料</small></button>
     </div></section>`;
   if (f.kind === "booking") return `<section class="flow-card">${flowHead("预约挂号", f.done ? "挂号已确认" : "确认挂号信息")}
-    <div class="kv"><span>科室</span><b>呼吸内科 · 普通门诊</b></div><div class="kv"><span>时间</span><b>明天 09:30</b></div><div class="kv"><span>就诊人</span><b>李某某（合成患者）</b></div>
+    <div class="kv"><span>科室</span><b>呼吸内科 · 普通门诊</b></div><div class="kv"><span>时间</span><b>${esc((latestAppointment() || {}).time || "明天 09:30")}</b></div><div class="kv"><span>就诊人</span><b>李某某（合成患者）</b></div>
     ${f.done ? `<div class="receipt">✓ 演示挂号已生成，可在「我的订单」查看。未对接真实医院。</div><div class="flow-actions"><button class="btn" data-action="open-orders">看订单</button></div>`
       : `<div class="flow-actions"><button class="btn" data-action="booking-confirm">确认挂号</button><button class="btn ghost" data-action="care-kind" data-kind="menu">返回选择</button></div>`}</section>`;
   if (f.kind === "doctor") return `<section class="flow-card">${flowHead("科室建议", "先看呼吸内科")}
@@ -1235,9 +1326,9 @@ function viewHealth() {
 function viewCare() {
   const groups = [
     ["看病安排", [
-      ["booking", "calendar", "预约挂号", "明天 09:30 呼吸内科"],
+      ["booking", "calendar", "预约挂号", appointmentCareSubtitle()],
       ["doctor", "doctor", "科室建议", "按症状匹配"],
-      ["followup", "refresh", "复诊安排", "2027-01-08 上午"],
+      ["followup", "refresh", "复诊安排", appointmentStatusText()],
     ]],
     ["就诊材料", [
       ["prep", "list", "就医准备", "医保卡、报告、用药清单"],
@@ -1299,7 +1390,7 @@ function viewMatters() {
 function viewPrep() {
   const items = ["医保卡与身份证件", "血常规 + 生化报告（2026-12-28）", `长期用药清单（${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}）`, `过敏史说明：${ALLERGY_LABEL[S.profile.allergy]}`, "症状变化记录：咳嗽发热 3 天、最高体温 38.4°C"];
   return pageHead("就医准备清单") + `<section class="card">
-    <div class="section-head"><div><h2>呼吸内科门诊</h2><p>明天 09:30 · 普通门诊</p></div><span class="tag">演示</span></div>
+    <div class="section-head"><div><h2>${esc((latestAppointment() || {}).dept || "呼吸内科")}门诊</h2><p>${esc(appointmentReminderText())} · ${esc((latestAppointment() || {}).doctor || "普通门诊")}</p></div><span class="tag">演示</span></div>
     ${items.map((x) => `<label class="check"><input type="checkbox" checked><span>${esc(x)}</span></label>`).join("")}
     <div class="insight"><b>就诊时请主动告知</b><p>${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、${S.profile.meds.length} 种长期用药，以及发热和咳嗽的持续时间。</p></div>
     <button class="btn block" data-action="prep-export">生成就诊出示包</button><div id="prepResult"></div></section>`;
@@ -1402,11 +1493,12 @@ function chatSend(text) {
     /* 明确切换意图不吞作预问诊回答：走单一活跃询问 */
     if (/阿莫西林|药品核验|确认用药/.test(q)) { pushMsg("me", esc(q)); requestFlow("med", { trigger: q }); return; }
     if (/上传.*报告|解读.*报告|化验单/.test(q)) { pushMsg("me", esc(q)); requestFlow("report", {}); return; }
-    if (/挂号|预约/.test(q)) { pushMsg("me", esc(q)); pushMsg("coco", "预问诊进度会保留，我先带您到就医服务页预约。"); openCarePage("booking"); return; }
+    if (/挂号|预约/.test(q)) { pushMsg("me", esc(q)); requestCare("booking"); return; }
     const step = PREVISIT_STEPS[S.flow.step];
     previsitAnswer("free:" + q, q);
     return;
   }
+  collapseCompletedFlows();
   pushMsg("me", esc(q));
   if (/胸痛|胸口闷|喘不上|呼吸困难|咯血/.test(q)) { pushMsg("coco", emergencyAnswer(q)); setFollowups([{ label: "看健康档案", action: "tab-health" }]); render(); scrollChat(); return; }
   if (/^记录症状/.test(q) || /^记录体温/.test(q)) {
@@ -1433,8 +1525,7 @@ function chatSend(text) {
   if (/挂什么科|看什么科|预问诊|咳嗽|发热|感冒|喉咙|症状|不舒服/.test(q)) { render(); startPrevisit(q); return; }
   if (/阿莫西林|药品|用药|一起吃|核验|药能/.test(q)) { render(); startMed(q); return; }
   if (/挂号|找医生|复诊|就医/.test(q)) {
-    pushMsg("coco", `好，我带您到就医服务页直接办，预约成功后结果会同步回这里。`);
-    openCarePage(/复诊/.test(q) ? "followup" : /找医生|科室/.test(q) ? "doctor" : "booking");
+    requestCare(/复诊/.test(q) ? "followup" : /找医生|科室/.test(q) ? "doctor" : "booking");
     return;
   }
   if (/诊断|是什么病|癌|处方|开药|停药|加倍/.test(q)) {
@@ -1466,6 +1557,11 @@ const VIEWS = {
 function render() {
   const app = $("app"); if (!app) return;
   const beforeY = (typeof window !== "undefined" && window.scrollY) || 0;
+  let anchorKind = null, anchorTop = null;
+  if (pendingScroll.mode === "preserve" && S.activeFlow && typeof document !== "undefined" && document.querySelector) {
+    const el = document.querySelector(`[data-flow-card="${S.activeFlow}"]`);
+    if (el && el.getBoundingClientRect) { anchorKind = S.activeFlow; anchorTop = el.getBoundingClientRect().top; }
+  }
   if (!S.loggedIn) { app.innerHTML = viewLogin(); bindLoginValidation(); saveState(); return; }
   let main;
   if (S.view && VIEWS[S.view]) main = VIEWS[S.view]();
@@ -1486,6 +1582,11 @@ function render() {
         const top = Math.max(0, (window.scrollY || 0) + sec.getBoundingClientRect().top - 84);
         window.scrollTo({ top, behavior: "auto" });
       } else window.scrollTo({ top: beforeY, behavior: "auto" });
+    }
+    else if (anchorKind && document.querySelector) {
+      const el = document.querySelector(`[data-flow-card="${anchorKind}"]`);
+      if (el && el.getBoundingClientRect && window.scrollBy) window.scrollBy({ top: el.getBoundingClientRect().top - anchorTop, behavior: "auto" });
+      else window.scrollTo({ top: beforeY, behavior: "auto" });
     }
     else window.scrollTo({ top: beforeY, behavior: "auto" });
   }
@@ -1546,15 +1647,17 @@ const ACTIONS = {
   "open-records": (el) => openRecords(el.dataset.stage || null, el.dataset.title || "安全记录"),
   "section-toggle": (el) => { const id = el.dataset.section; S.openSections[id] = !S.openSections[id]; render(); },
   "nudge-dismiss": () => { S.nudgeDismissed = true; trace("对话", "今日提醒已忽略", "NUDGE-DISMISSED"); render(); },
-  "nudge-plan": () => openCarePage("followup"),
+  "nudge-plan": () => requestCare("followup"),
   "followup": (el) => {
     const f = S.followups[Number(el.dataset.i)]; if (!f) return;
+    if (f.action !== "archive-report") collapseCompletedFlows();
     if (f.action === "chat-ask") chatSend(f.q);
     else if (f.action === "tab-health") goTab("health");
-    else if (f.action === "care-booking") openCarePage("booking");
+    else if (f.action === "care-booking") requestCare("booking");
     else if (ACTIONS[f.action]) ACTIONS[f.action](el);
   },
-  "care-booking": () => openCarePage("booking"),
+  "care-booking": () => requestCare("booking"),
+  "collapse-flow": (el) => { collapseFlow(el.dataset.kind); render(); },
   "close-overlay": () => { S.overlay = null; S.confirm = null; pendingScroll = { mode: "restore", y: S.returnScrollY || ((typeof window !== "undefined" && window.scrollY) || 0) }; render(); },
   "confirm-yes": () => { const run = S.confirm && S.confirm.run; S.overlay = null; S.confirm = null; if (run) run(); },
   "request-logout": () => askConfirm("退出登录", "退出后回到登录页；对话与档案保存在本机演示数据中，重新登录可继续。", "确认退出", () => ACTIONS.logout()),
@@ -1615,8 +1718,8 @@ const ACTIONS = {
   "open-prep": () => navigate("prep"),
   "start-med": () => startMed("快捷入口"),
   "med-confirm": () => {
-    pushMsg("me", "确认长期用药无误");
     S.medFlow.stage = "checking"; pushFlow("med-flow");
+    pushMsgBeforeFlow("med", "确认长期用药无误");
     trace("药品核验", "用户确认长期用药，后台核验启动", "RULE-MED-CONFIRMED", S.profile.meds.map((m) => DRUGS[m].name).join("、"));
     render();
     if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
@@ -1633,21 +1736,23 @@ const ACTIONS = {
   "med-cancel-edit": () => { S.medFlow.stage = S.medFlow.verdicts ? "result" : "confirm"; render(); },
   "med-save": () => {
     S.profile.version += 1; S.medFlow.stage = "checking";
-    pushMsg("me", `已修改长期用药：${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}`); pushFlow("med-flow");
+    pushFlow("med-flow");
+    pushMsgBeforeFlow("med", `已修改长期用药：${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}`);
     trace("药品核验", `长期用药已修改，档案升级 v${S.profile.version}，自动重新核验`, "RULE-MED-UPDATED", S.profile.meds.join(","));
     render();
     if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
   },
   "evidence": (el) => { const i = Number(el.dataset.i); S.evidenceIndex = i; S.evidenceOpen[i] = true; S.returnScrollY = (typeof window !== "undefined" && window.scrollY) || 0; if (S.lastVerdicts && S.lastVerdicts[i]) trace("药品核验", "依据抽屉被打开", "RULE-EVIDENCE-ANCHOR", S.lastVerdicts[i].src); S.overlay = "evidence"; render(); },
   "correct": (el) => { const id = createTicket("用户纠错", "用户标记核验依据不对，关联判定 " + (S.lastVerdicts ? S.lastVerdicts[Number(el.dataset.i)].drug : "")); toast(`纠错工单 ${id} 已创建`); render(); },
-  "start-care": () => openCarePage("booking"),
+  "start-care": () => requestCare("booking"),
   "flow-switch-keep": () => { const cur = S.activeFlow; clearPrompt(); render(); locateFlow(cur); },
   "flow-switch-park": () => {
     const pend = S.pendingFlowStart; if (!pend) return;
     parkActiveFlow(); S.pendingFlowStart = null;
     S.messages = S.messages.filter((m) => m.kind !== "flow-prompt");
     trace("对话", "暂存当前流程，开始新流程", "FLOW-PARK", pend.kind);
-    beginFlow(pend.kind, pend.variant);
+    if (pend.kind === "care") openCarePage((pend.variant && pend.variant.careKind) || "booking");
+    else beginFlow(pend.kind, pend.variant);
   },
   "resume-flow": (el) => requestFlow(el.dataset.kind, {}),
   "care-pick": (el) => { if (S.careFlow) S.careFlow[el.dataset.field] = el.dataset.value; render(); },
@@ -1658,6 +1763,7 @@ const ACTIONS = {
     const m = S.messages.find((x) => x.kind === "care-result" && x.booking && x.booking.id === el.dataset.id);
     if (m) m.booking.status = "已取消";
     S.orders.forEach((o) => { if (o.bookingId === el.dataset.id) o.status = "已取消"; });
+    (S.appointments || []).forEach((a) => { if (a.id === el.dataset.id) a.status = "已取消"; });
     trace("就医服务", "预约已取消", "DEMO-BOOKING-CANCEL", el.dataset.id, "warn");
     render(); toast("预约已取消");
   },
@@ -1674,6 +1780,8 @@ const ACTIONS = {
     if (!S.orders.some((o) => o.type === "挂号" && o.when === "明天 09:30")) S.orders.unshift({ type: "挂号", desc: "呼吸内科 · 普通门诊", when: "明天 09:30", status: "待就诊" });
     if (!S.visitEvents.some((v) => v.id === "V-DEMO-BOOKING")) S.visitEvents.unshift({ id: "V-DEMO-BOOKING", date: "2026-12-30", dept: "呼吸内科（合成）", status: "待就诊", meds: "待医生确认" });
     addMatter("呼吸内科门诊", "明天 09:30", "待就诊");
+    upsertAppointment({ id: "BK-LEGACY", type: "新预约", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", status: "待就诊", seq: ++S.appointmentSeq });
+    collapseCompletedFlows();
     setFollowups([{ label: "就医准备", action: "open-prep" }, { label: "看健康档案", action: "tab-health" }]);
     trace("就医服务", "演示挂号已确认", "DEMO-BOOKING", "呼吸内科 · 明天 09:30", "good");
     render();
@@ -1798,6 +1906,12 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (el.classList && el.classList.contains("scrim") && e.target !== el) return;
     const fn = ACTIONS[el.dataset.action];
     if (fn) fn(el, e);
+    const summary = e.target.closest ? e.target.closest("summary") : null;
+    if (summary && summary.parentElement) {
+      const details = summary.parentElement;
+      const go = () => { if (details.open && details.scrollIntoView) details.scrollIntoView({ block: "end", behavior: "smooth" }); };
+      if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => requestAnimationFrame(go)); else go();
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && S.overlay) { S.overlay = null; S.confirm = null; pendingScroll = { mode: "restore", y: S.returnScrollY || 0 }; render(); }
@@ -1816,5 +1930,5 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   render();
 }
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { S, DRUGS, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, openCarePage, confirmCareBooking, carePanelHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
+  module.exports = { S, DRUGS, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, collapseFlow, collapseCompletedFlows, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
 }

@@ -641,7 +641,7 @@ body{background:
 .agent-chips .chip-btn{min-height:36px;padding:6px 12px;font-size:13px;background:rgba(255,255,255,.85)}
 .agent-chips .chip-btn.active{background:linear-gradient(90deg,var(--violet),var(--blue));color:#fff;border-color:transparent}
 .agent-chips .chip-btn.parked{border-style:dashed;color:var(--amber);background:var(--amber-l)}
-.chip-badge{font-style:normal;font-size:10px;font-weight:800;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.28);color:inherit}
+.chip-badge{font-style:normal;font-size:12px;font-weight:800;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.28);color:inherit}
 .chip-badge.parked{background:rgba(138,93,13,.14)}
 
 /* 灵动岛悬浮胶囊输入框 */
@@ -685,7 +685,7 @@ body{background:
 .flow-card>p{font-size:14px;line-height:1.45;margin-bottom:8px}
 .flow-head{margin-bottom:8px;align-items:center}
 .flow-head h3{font-size:16px;line-height:1.35;margin-top:1px}
-.flow-kicker{font-size:11px}
+.flow-kicker{font-size:12px}
 .compact-p{font-size:14px;line-height:1.45;margin-bottom:6px}
 .note{font-size:12px;line-height:1.45}
 .progress{height:4px;margin-bottom:8px}
@@ -695,7 +695,7 @@ body{background:
 .choice-grid button{min-height:40px;padding:8px 10px;border-radius:14px;font-size:14px}
 .choice-grid button.sel{border-color:var(--blue);background:var(--blue-l);box-shadow:inset 0 0 0 1px var(--blue)}
 .choice-grid b{font-size:14px;line-height:1.35}
-.choice-grid small{font-size:11px;margin-top:1px}
+.choice-grid small{font-size:12px;margin-top:1px}
 .flow-actions{gap:8px;margin-top:10px}
 .flow-actions .btn{min-height:40px;padding:8px 16px;font-size:14px;border-radius:999px}
 .flow-tools{margin-top:8px;padding-top:6px;min-height:34px}
@@ -778,7 +778,7 @@ body{background:
   .composer{bottom:calc(84px + env(safe-area-inset-bottom));margin:8px 0 0}
   .bottomnav{background:rgba(255,255,255,.8);backdrop-filter:blur(20px) saturate(1.7);
     border:1px solid var(--glass-line);box-shadow:var(--shadow-float);border-radius:999px;padding:6px}
-  .bottomnav button{min-height:50px;border-radius:999px;font-size:11px}
+  .bottomnav button{min-height:50px;border-radius:999px;font-size:12px}
   .flow-wrap{scroll-margin-top:118px}
   .chatmsg{max-width:90%}
   .compact-hello .mascot{width:52px;height:52px;right:10px}
@@ -799,3 +799,62 @@ body{background:
 .verdict-main small{display:inline;margin-left:6px;font-size:12px}
 .safety-actions{display:flex;gap:6px;flex:none}
 .safety-line{min-height:32px}
+
+/* ============================================================
+   v5 验收修复层：chips 横滑不截断 / 吸顶渐变封边 /
+   展开避让 / 桌面留白 / 辅助字号下限 12px
+   ============================================================ */
+/* B：状态条 chips 可横滑，文案永不截断；徽标小圆点+短字 */
+.agent-status{min-width:0;overflow:visible}
+.agent-status-main{flex:0 1 auto;min-width:0}
+.agent-chips{
+  flex:1 1 auto;min-width:0;max-width:none;
+  overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
+  padding:2px 6px 2px 2px;
+  mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent 100%);
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent 100%);
+}
+.agent-chips .chip-btn{
+  flex:none;scroll-snap-align:start;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:5px;padding:6px 10px;
+}
+.agent-chips .chip-label{white-space:nowrap;flex:none}
+.chip-badge{font-size:12px;margin-left:0;padding:1px 6px;line-height:1.35;white-space:nowrap;flex:none}
+/* F：吸顶胶囊下方渐变淡出封边，滚动文字不露半行脏边 */
+.agent-status::after{
+  content:""!important;display:block!important;
+  position:absolute;left:14px;right:14px;top:100%;height:20px;
+  background:linear-gradient(180deg,rgba(233,237,252,.92) 0%,rgba(233,237,252,.55) 45%,rgba(233,237,252,0) 100%);
+  pointer-events:none;z-index:-1;
+}
+.composer::before{
+  content:""!important;display:block!important;
+  position:absolute;left:14px;right:14px;top:-26px;height:26px;
+  background:linear-gradient(0deg,rgba(233,237,252,.94) 0%,rgba(233,237,252,.55) 48%,rgba(233,237,252,0) 100%);
+  pointer-events:none;z-index:-1;
+}
+/* F：消息流底部避让加大，展开长卡不被输入胶囊压住按钮 */
+.conversation{padding-bottom:72px}
+#chatEnd{height:28px;scroll-margin-bottom:148px}
+.flow-wrap,.flow-card{scroll-margin-bottom:148px}
+.fold{scroll-margin-top:144px;scroll-margin-bottom:148px}
+.followups{margin-bottom:10px}
+/* H：桌面放宽中栏、补齐右栏，减少大片空白 */
+@media (min-width:1181px){
+  .shell{max-width:1600px;grid-template-columns:260px minmax(680px,1fr) 340px;gap:28px;padding:28px}
+  .rail{display:flex;flex-direction:column;gap:16px}
+  .rail-card{margin-bottom:0}
+}
+/* H：辅助文字不小于 12px */
+.flow-kicker{font-size:12px}
+.choice-grid small{font-size:12px}
+.bottomnav button{font-size:12px}
+@media (max-width:860px){
+  .agent-status-main b{white-space:nowrap}
+  .agent-chips{mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent 100%);
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent 100%)}
+  .conversation{padding-bottom:88px}
+  #chatEnd{scroll-margin-bottom:188px}
+  .flow-wrap,.flow-card,.fold{scroll-margin-bottom:188px}
+}

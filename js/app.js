@@ -484,15 +484,46 @@ function nearBottom() {
 function maybeScrollChat(wasNear) { if (wasNear) scrollChat(); }
 /* 吸顶区（顶栏+状态条+遮罩淡出带）实际高度：自动定位时目标落在其下方，
    问候卡标题等内容不被状态栏遮住上半截 */
-function stickyTopOffset() {
-  let bottom = 132; /* 遮罩 124 + 8 缓冲的保底值 */
+function stickyBottom() {
+  let bottom = 124; /* 吸顶遮罩高度（CSS .maincol::before）保底值 */
   if (typeof document !== "undefined" && document.querySelector) {
     [".agent-status", ".topbar", ".pagehead"].forEach((sel) => {
       const bar = document.querySelector(sel);
       if (bar && bar.getBoundingClientRect) bottom = Math.max(bottom, bar.getBoundingClientRect().bottom);
     });
   }
-  return Math.ceil(bottom) + 16;
+  return Math.ceil(bottom);
+}
+/* 自动定位统一标准：目标顶部落在吸顶区底边 + 16px 处，完整露出 */
+function stickyTopOffset() { return stickyBottom() + 16; }
+/* 元素顶部正卡在吸顶遮罩区内（标题被切一半）时，上滚到完整露出；
+   元素已整段滑过（bottom 在遮罩之上）或完整在遮罩下方时不动 */
+function fixStickyStraddle(el) {
+  if (!el || !el.getBoundingClientRect || typeof window === "undefined" || !window.scrollTo) return false;
+  const r = el.getBoundingClientRect(), sb = stickyBottom();
+  if (r.top < sb && r.bottom > sb && r.top > -64) {
+    window.scrollTo({ top: Math.max(0, (window.scrollY || 0) + r.top - stickyTopOffset()), behavior: "auto" });
+    return true;
+  }
+  return false;
+}
+/* 滚到底目标：短对话时滚到底会把问候卡停进遮罩区切掉标题，
+   此时封顶到问候卡顶部完整落在吸顶区下方的位置 */
+function cappedBottomTop() {
+  const h = (typeof document !== "undefined" && document.documentElement && document.documentElement.scrollHeight) || 999999;
+  const vh = (typeof window !== "undefined" && window.innerHeight) || 800;
+  let target = Math.max(0, h - vh);
+  if (typeof document !== "undefined" && document.querySelector && typeof window !== "undefined") {
+    const hello = document.querySelector(".hello");
+    if (hello && hello.getBoundingClientRect) {
+      const r = hello.getBoundingClientRect();
+      const docTop = (window.scrollY || 0) + r.top;
+      if (docTop - target < stickyBottom() && docTop + r.height - target > stickyBottom()) {
+        target = Math.max(0, docTop - stickyTopOffset());
+      }
+    }
+  }
+  return target;
 }
 function scrollBelowSticky(el, behavior) {
   if (!el) return;
@@ -572,7 +603,7 @@ function filledSummaryHTML(kind) {
   if (kind === "report") {
     const r = S.reports[0];
     return row("上传方式", REPORT_SOURCES[(f && f.source) || "pdf"] || "PDF 文件") + row("报告", `${r.name} · ${r.date}`)
-      + reportAbnormalItems(r).map(({ item, arrow }) => row(item[0], `${item[1]} ${item[2]} ${arrow}（参考 ${item[3]}）`)).join("")
+      + reportAbnormalItems(r).map(({ item, arrow }) => row(item[0], `${fmtUnit(item[1], item[2])} ${arrow}（参考 ${fmtUnit(item[3], item[2])}）`)).join("")
       + row("归档", f && f.archived ? "已归档到健康档案" : "尚未归档") + row("结果", flowSummaryText("report"));
   }
   if (kind === "med" && f) {
@@ -646,16 +677,12 @@ function nudgeHTML() {
 
 function scrollChat() {
   if (typeof window === "undefined") return;
-  const go = () => {
-    const h = (typeof document !== "undefined" && document.documentElement && document.documentElement.scrollHeight) || 999999;
-    if (window.scrollTo) window.scrollTo({ top: h, behavior: "smooth" });
-  };
+  const go = () => { if (window.scrollTo) window.scrollTo({ top: cappedBottomTop(), behavior: "smooth" }); };
   if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(go); else go();
 }
 function scrollChatInstant() {
   if (typeof window === "undefined" || !window.scrollTo) return;
-  const h = (typeof document !== "undefined" && document.documentElement && document.documentElement.scrollHeight) || 999999;
-  window.scrollTo({ top: h, behavior: "auto" });
+  window.scrollTo({ top: cappedBottomTop(), behavior: "auto" });
 }
 
 function traceListHTML(limit) {
@@ -953,7 +980,7 @@ function reportFlowHTML() {
   const shortName = { "白细胞": "白细胞", "C 反应蛋白": "CRP", "中性粒细胞比例": "中性", "空腹血糖": "血糖" };
   return `<section class="flow-card">${flowHead("健康报告", "解读完成", r.date)}
     <div class="summary-line"><b>${esc(r.name)}</b><span class="tag green">当前有效</span><span>${countText}</span></div>
-    <div class="metric-chips">${abnormal.map(({ item, arrow }) => `<span class="mchip warn">${esc(shortName[item[0]] || item[0])} ${esc(item[1])}${item[2] === "%" ? "%" : ""} ${arrow}</span>`).join("")}</div>
+    <div class="metric-chips">${abnormal.map(({ item, arrow }) => `<span class="mchip warn">${esc(shortName[item[0]] || item[0])} ${esc(item[2] === "%" ? fmtUnit(item[1], item[2]) : item[1])} ${arrow}</span>`).join("")}</div>
     <p class="compact-p"><b>结论：</b>炎症指标与发热一致，建议尽快门诊复评。</p>
     <ul class="reason-list"><li>血糖偏高，复诊时复核；带报告与用药清单</li><li>单次报告不构成诊断</li></ul>
     <details class="fold"><summary>看全部指标与依据</summary>
@@ -984,7 +1011,7 @@ function archiveReport() {
   const archivedMsg = S.messages.find((m) => m.id === S.flowMsg.report);
   if (archivedMsg && archivedMsg.snapshot) archivedMsg.snapshot = flowSummaryText("report");
   pushMsgAfterFlow("report", "coco", `已归档。之后您问这份报告的任何指标，我都会引用同一份报告回答，并标明依据。`);
-  render(); /* 点卡片归档：停留在原卡位置 */
+  render(); locateFlow("report"); /* 归档回执在报告卡内：卡顶定位到吸顶区下方完整露出 */
 }
 function reportAnswer(q) {
   const r = S.reportContext || S.reports[0];
@@ -995,7 +1022,7 @@ function reportAnswer(q) {
   if (/白细胞|炎症|CRP|反应蛋白|中性/.test(q)) {
     trace("报告解读", "基于已归档报告回答炎症指标问题", "RULE-REPORT-CONTEXT", "WBC 11.2 / CRP 46", "good");
     const inflammation = reportAbnormalItems(r).filter((x) => x.direction === "high" && !x.item[0].includes("血糖"));
-    const list = inflammation.map(({ item }) => `${esc(item[0])} ${esc(item[1])}${item[2] === "%" ? "%" : " " + esc(item[2])}`).join("、");
+    const list = inflammation.map(({ item }) => `${esc(item[0])} ${esc(fmtUnit(item[1], item[2]))}`).join("、");
     return `这份报告中，<b>${list}</b>，共 ${inflammation.length} 项高于各自参考范围。它们提示身体正在应对炎症或感染压力，但不能仅凭这些指标确定原因或严重程度。<br><span class="note">依据：${esc(r.name)}（${esc(r.date)}）· source_ref: SRC-REPORT-20261228</span>`;
   }
   trace("报告解读", "基于报告上下文继续答疑", "RULE-REPORT-CONTEXT", q);
@@ -1703,6 +1730,11 @@ function render() {
       else window.scrollTo({ top: beforeY, behavior: "auto" });
     }
     else window.scrollTo({ top: beforeY, behavior: "auto" });
+    /* 统一兜底：问候卡/活跃流程卡顶部不得停在吸顶遮罩区内被切一半 */
+    if (document.querySelector) {
+      fixStickyStraddle(document.querySelector(".hello"));
+      if (anchorKind) fixStickyStraddle(document.querySelector(`[data-flow-card="${anchorKind}"]`));
+    }
   }
   pendingScroll = { mode: "preserve", y: 0 };
 }
@@ -2055,5 +2087,5 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   render();
 }
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { S, DRUGS, fmtUnit, stickyTopOffset, scrollBelowSticky, pushMsg, pushMsgAfterFlow, appointmentExtraText, retireCareFlowCard, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, collapseFlow, collapseCompletedFlows, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
+  module.exports = { S, DRUGS, fmtUnit, stickyBottom, stickyTopOffset, cappedBottomTop, fixStickyStraddle, scrollBelowSticky, pushMsg, pushMsgAfterFlow, appointmentExtraText, retireCareFlowCard, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, collapseFlow, collapseCompletedFlows, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
 }

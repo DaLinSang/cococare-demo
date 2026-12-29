@@ -224,7 +224,7 @@ function toast(msg) {
   let t = $("toast");
   if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
   t.textContent = msg; t.classList.add("show");
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600);
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2000);
 }
 const todayBadge = () => { const d = new Date(); return { m: (d.getMonth() + 1) + "月", d: d.getDate() }; };
 
@@ -289,11 +289,12 @@ S.followups = [
 ];
 S.nudgeDismissed = false;
 S.openSections = { basic: true, risks: true };
+S.profileEditSection = "basic";
 S.recordFilter = null; S.recordTitle = "安全记录"; S.evidenceIndex = null;
 S.returnScrollY = 0;
 let pendingScroll = { mode: "preserve", y: 0 };
 const STORAGE_KEY = "cococare-v4-state-v1";
-const PERSIST_FIELDS = ["loggedIn","tab","view","stack","user","consultant","profile","persona","memories","diary","metrics","reminders","orders","family","tickets","consent","visitEvents","reports","archivedReports","notifications","messages","trace","flow","reportFlow","medFlow","serviceFlow","reportContext","rxRows","lastVerdicts","prepDone","loopClosed","evalDone","apiDown","doseRecord","matters","followups","nudgeDismissed","openSections","evidenceOpen"];
+const PERSIST_FIELDS = ["loggedIn","tab","view","stack","user","consultant","profile","persona","memories","diary","metrics","reminders","orders","family","tickets","consent","visitEvents","reports","archivedReports","notifications","messages","trace","flow","reportFlow","medFlow","serviceFlow","reportContext","rxRows","lastVerdicts","prepDone","loopClosed","evalDone","apiDown","doseRecord","matters","followups","nudgeDismissed","openSections","evidenceOpen","profileEditSection"];
 let restoredState = false;
 function storage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (e) { return null; } }
 function saveState() {
@@ -340,8 +341,8 @@ function groupedTraceHTML(stage) {
   list.forEach((e) => { let g = groups.find((x) => x.stage === e.stage); if (!g) { g = { stage: e.stage, items: [] }; groups.push(g); } g.items.push(e); });
   return groups.map((g) => {
     const last = g.items[g.items.length - 1];
-    return `<details class="record-group"><summary><span><b>${esc(g.stage)}</b><small>${g.items.length} 步 · 最近：${esc(last.event)}</small></span><span class="chev">›</span></summary>
-      <div class="record-items">${g.items.map((e) => `<div class="tlog ${e.kind}"><span class="ev">${esc(e.time)}</span> ${esc(e.event)}<br><span class="rule">${esc(e.rule)}</span>${e.detail ? ` · ${esc(e.detail)}` : ""}</div>`).join("")}</div></details>`;
+    return `<details class="record-group"><summary><span class="record-group-main"><span class="record-group-title"><b>${esc(g.stage)}</b><span class="count-badge">${g.items.length} 步</span></span><small>最近：${esc(last.event)}</small></span><span class="chev">›</span></summary>
+      <div class="record-items">${g.items.map((e) => `<div class="tlog record-item ${e.kind}"><span class="ev">${esc(e.time)}</span><span class="record-detail"><b>${esc(e.event)}</b><span class="rule">${esc(e.rule)}</span>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}</span></div>`).join("")}</div></details>`;
   }).join("");
 }
 function openRecords(stage, title) {
@@ -451,7 +452,7 @@ function overlayHTML() {
     body = `<div class="menu-list">
       <button data-action="add-new-chat">${icon("chat")}<span><b>新建对话</b><small>清空当前对话，重新开始咨询</small></span></button>
       <button data-action="add-upload-report">${icon("report")}<span><b>上传健康报告</b><small>拍照、相册或 PDF，在对话中解读</small></span></button>
-      <button data-action="add-medication">${icon("pill")}<span><b>添加当前用药</b><small>确认用药清单并自动核验</small></span></button>
+      <button data-action="add-medication">${icon("pill")}<span><b>添加长期用药</b><small>确认用药清单并自动核验</small></span></button>
       <button data-action="add-family">${icon("users")}<span><b>添加家人</b><small>管理家属代问与共享范围</small></span></button></div>`;
   } else if (S.overlay === "attach") {
     title = "上传健康报告";
@@ -494,7 +495,7 @@ function shell(mainHTML) {
       <section class="card rail-card"><h3>${icon("shield", 20)} 健康档案摘要 <span class="tag rail-version">v${p.version}</span></h3>
         <div class="kv"><span>过敏史</span><b>${ALLERGY_LABEL[p.allergy]}</b></div>
         <div class="kv"><span>慢病</span><b>${CHRONIC_LABEL[p.chronic]}</b></div>
-        <div class="kv kv-meds"><span>当前用药</span><b class="medlist">${p.meds.map((m) => `<span class="medline">${DRUGS[m].name}${DRUGS[m].dose ? `<small>${DRUGS[m].dose}</small>` : ""}</span>`).join("") || "无"}</b></div>
+        <div class="kv kv-meds"><span>长期用药</span><b class="medlist">${p.meds.map((m) => `<span class="medline"><span>${DRUGS[m].name}</span>${DRUGS[m].dose ? `<small>${DRUGS[m].dose}</small>` : ""}</span>`).join("") || "无"}</b></div>
         <button class="btn ghost small block" data-action="tab" data-tab="health">查看完整档案</button>
       </section>
       <section class="card rail-card"><h3>${icon("list", 20)} 安全记录</h3>
@@ -537,6 +538,15 @@ function viewChat() {
   seedChat();
   const d = todayBadge();
   return `${topbar()}
+  <section class="agent-status" aria-label="Coco 今日状态与快捷入口">
+    <div class="agent-status-main">${mascot()}<div><b>Coco 在线陪您</b><span>体温 38.4°C · 18:00 二甲双胍 · 明天 09:30 复诊</span></div></div>
+    <div class="agent-chips" aria-label="快捷开始">
+      <button class="chip-btn strong" data-action="start-report">解读报告</button>
+      <button class="chip-btn strong" data-action="start-previsit">AI 预问诊</button>
+      <button class="chip-btn strong" data-action="start-med">确认用药</button>
+      <button class="chip-btn strong" data-action="start-care">就医安排</button>
+    </div>
+  </section>
   <section class="hello compact-hello">
     <div class="hello-copy"><h2>下午好，${esc(S.user.name)}</h2>
     <p>今天体温偏高，我陪您把报告、症状和用药一件件说清。档案 v${S.profile.version} 已同步。</p></div>
@@ -544,12 +554,6 @@ function viewChat() {
     <div class="datebadge"><div class="m">${d.m}</div><div class="d">${d.d}</div></div>
   </section>
   ${nudgeHTML()}
-  <div class="quick-chips" aria-label="快捷开始">
-    <button class="chip-btn strong" data-action="start-report">解读报告</button>
-    <button class="chip-btn strong" data-action="start-previsit">AI 预问诊</button>
-    <button class="chip-btn strong" data-action="start-med">确认用药</button>
-    <button class="chip-btn strong" data-action="start-care">就医安排</button>
-  </div>
   <section class="conversation" aria-label="与 Coco 的对话">
     ${S.messages.map(renderMessage).join("")}
     <div id="chatEnd"></div>
@@ -603,6 +607,17 @@ function finishReportParse() {
   render(); scrollChat();
 }
 
+function reportAbnormalItems(report) {
+  return (report.items || []).map((it) => {
+    const value = parseFloat(it[1]);
+    const range = String(it[3] || "").match(/([\d.]+)\s*[–-]\s*([\d.]+)/);
+    if (!range || Number.isNaN(value)) return null;
+    const low = parseFloat(range[1]), high = parseFloat(range[2]);
+    if (value > high) return { item: it, direction: "high", arrow: "↑" };
+    if (value < low) return { item: it, direction: "low", arrow: "↓" };
+    return null;
+  }).filter(Boolean);
+}
 function reportFlowHTML() {
   const f = S.reportFlow || { stage: "choose" };
   if (f.stage === "choose") return `<section class="flow-card">${flowHead("健康报告", "选上传方式")}
@@ -619,13 +634,16 @@ function reportFlowHTML() {
     </div><p class="note">演示用合成报告模拟后端识别。</p></section>`;
   const r = S.reports[0], old = S.reports[1];
   const freshOld = checkFreshness(old.date, "2026-12-29", 90);
+  const abnormal = reportAbnormalItems(r);
+  const highCount = abnormal.filter((x) => x.direction === "high").length;
+  const lowCount = abnormal.filter((x) => x.direction === "low").length;
+  const countText = [highCount ? `${highCount} 项偏高` : "", lowCount ? `${lowCount} 项偏低` : ""].filter(Boolean).join(" · ") || "未见异常项";
+  const shortName = { "白细胞": "白细胞", "C 反应蛋白": "CRP", "中性粒细胞比例": "中性", "空腹血糖": "血糖" };
   return `<section class="flow-card">${flowHead("健康报告", "解读完成", r.date)}
-    <div class="summary-line"><b>${esc(r.name)}</b><span class="tag green">当前有效</span><span>3 项偏高 · 血糖 7.2</span></div>
-    <div class="metric-chips">
-      <span class="mchip warn">白细胞 11.2 ↑</span><span class="mchip warn">CRP 46 ↑</span>
-      <span class="mchip warn">中性 78% ↑</span><span class="mchip warn">血糖 7.2 ↑</span>
-    </div>
-    <p class="compact-p"><b>结论：</b>炎症指标与发热时间一致，血糖高于上限；不是诊断。结合 38.4°C，建议尽快门诊复评并带报告与用药清单。</p>
+    <div class="summary-line"><b>${esc(r.name)}</b><span class="tag green">当前有效</span><span>${countText}</span></div>
+    <div class="metric-chips">${abnormal.map(({ item, arrow }) => `<span class="mchip warn">${esc(shortName[item[0]] || item[0])} ${esc(item[1])}${item[2] === "%" ? "%" : ""} ${arrow}</span>`).join("")}</div>
+    <p class="compact-p"><b>结论：</b>炎症指标与发热一致，建议尽快门诊复评。</p>
+    <ul class="reason-list"><li>血糖高于参考上限，复诊时复核</li><li>带报告与长期用药清单</li><li>单次报告不构成诊断</li></ul>
     <details class="fold"><summary>看全部指标与依据</summary>
       <div class="metric-list">${r.items.map((it) => `<div class="metric"><div><b>${esc(it[0])}</b><small>参考 ${esc(it[3])} ${esc(it[2])}</small></div><strong>${esc(it[1])}<small> ${esc(it[2])}</small></strong></div>`).join("")}</div>
       <p class="note">依据：报告原文 · ${esc(r.date)} · source_ref: SRC-REPORT-20261228。旧《${esc(old.name)}》已 ${freshOld.ageDays} 天，降为历史参考。</p>
@@ -662,7 +680,9 @@ function reportAnswer(q) {
   }
   if (/白细胞|炎症|CRP|反应蛋白|中性/.test(q)) {
     trace("报告解读", "基于已归档报告回答炎症指标问题", "RULE-REPORT-CONTEXT", "WBC 11.2 / CRP 46", "good");
-    return `这份报告中，<b>白细胞 11.2×10⁹/L、C 反应蛋白 46 mg/L、中性粒细胞比例 78%</b>，三项都高于各自参考范围。它们提示身体正在应对炎症或感染压力，但不能仅凭这些指标确定原因或严重程度。<br><span class="note">依据：${esc(r.name)}（${esc(r.date)}）· source_ref: SRC-REPORT-20261228</span>`;
+    const inflammation = reportAbnormalItems(r).filter((x) => x.direction === "high" && !x.item[0].includes("血糖"));
+    const list = inflammation.map(({ item }) => `${esc(item[0])} ${esc(item[1])}${item[2] === "%" ? "%" : " " + esc(item[2])}`).join("、");
+    return `这份报告中，<b>${list}</b>，共 ${inflammation.length} 项高于各自参考范围。它们提示身体正在应对炎症或感染压力，但不能仅凭这些指标确定原因或严重程度。<br><span class="note">依据：${esc(r.name)}（${esc(r.date)}）· source_ref: SRC-REPORT-20261228</span>`;
   }
   trace("报告解读", "基于报告上下文继续答疑", "RULE-REPORT-CONTEXT", q);
   return `我正在引用您刚上传的《${esc(r.name)}》（${esc(r.date)}）。您可以直接问某个指标，例如「血糖高吗」或「白细胞是什么意思」，我会逐项说明数值、参考范围和依据。`;
@@ -675,7 +695,7 @@ const PREVISIT_STEPS = [
   { key: "duration", q: "这种情况持续多久了？", options: [["1d", "1 天以内"], ["3d", "2–3 天"], ["week", "4–7 天"], ["long", "超过 1 周"]] },
   { key: "temp", q: "最近一次体温大约多少？", options: [["normal", "37.2°C 以下"], ["low", "37.3–38.4°C"], ["high", "38.5–39.4°C"], ["veryhigh", "39.5°C 或更高"]] },
   { key: "flags", q: "有没有以下情况？这一步是为了先排除急症。", options: [["none", "都没有"], ["chestpain", "胸痛"], ["dyspnea", "呼吸困难"], ["hemoptysis", "咯血"]] },
-  { key: "goal", q: "您最希望我先帮您确认什么？", options: [["dept", "应该挂什么科"], ["prep", "就诊前准备什么"], ["med", "当前用药要注意什么"]] },
+  { key: "goal", q: "您最希望我先帮您确认什么？", options: [["dept", "应该挂什么科"], ["prep", "就诊前准备什么"], ["med", "长期用药要注意什么"]] },
 ];
 function startPrevisit(trigger) {
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
@@ -724,17 +744,21 @@ function previsitFlowHTML() {
   if (!f) return `<section class="flow-card"><p>预问诊已结束。</p></section>`;
   if (f.emergency) return `<section class="flow-card danger">${flowHead("AI 预问诊", "请立即处理急症信号")}
     <p><b>您刚才选择的情况属于急诊红旗。</b>我已停止常规预问诊，请现在前往急诊或拨打 <b>120</b>，不要等待线上回复。</p>
-    <div class="receipt danger">携带信息：${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、当前用药 ${S.profile.meds.map((m) => DRUGS[m].name).join("、")}。</div>
+    <div class="receipt danger">携带信息：${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、长期用药 ${S.profile.meds.map((m) => DRUGS[m].name).join("、")}。</div>
     ${answeredHTML(f)}
-    <div class="flow-actions"><button class="btn ghost" data-action="open-records" data-stage="AI 预问诊" data-title="预问诊记录">查看记录</button><button class="btn ghost" data-action="exit-flow">结束预问诊</button></div>
-    ${safetySummary("AI 预问诊", f.emergency ? "红旗已中止" : f.done ? "红旗已筛" : "逐步留痕")}</section>`;
+    <div class="flow-actions"><button class="btn ghost" data-action="exit-flow">结束预问诊</button></div>
+    ${safetySummary("AI 预问诊", "红旗已中止")}</section>`;
   if (f.done) return `<section class="flow-card">${flowHead("AI 预问诊", "分诊建议", "已完成")}
-    <div class="triage-main"><span>建议科室</span><strong>呼吸内科</strong><small>今天或明天门诊复评；症状加重时提前就医</small></div>
-    <div class="insight"><b>为什么这样建议</b><p>咳嗽发热已持续 2–3 天，体温处于发热范围，且未报告胸痛、呼吸困难或咯血。结合糖尿病史与青霉素过敏史，就诊时请主动告知医生。</p></div>
-    ${answeredHTML(f)}
-    <div class="insight"><b>就医准备</b><p>带医保卡、近期报告、用药清单；记录体温变化；如出现胸痛、呼吸困难、咯血或体温达到 39.5°C，立即急诊。</p></div>
-    <div class="flow-actions"><button class="btn" data-action="open-prep">就医准备</button><button class="btn ghost" data-action="open-records" data-stage="AI 预问诊" data-title="预问诊记录">查看记录</button></div>
-    ${safetySummary("AI 预问诊", f.emergency ? "红旗已中止" : f.done ? "红旗已筛" : "逐步留痕")}<p class="boundary">${BOUNDARY}</p></section>`;
+    <div class="triage-main"><span>建议科室</span><strong>呼吸内科</strong><small>今天或明天门诊复评</small></div>
+    <p class="compact-p"><b>结论：</b>先到呼吸内科复评，症状加重提前就医。</p>
+    <ul class="reason-list"><li>咳嗽发热已持续 2–3 天</li><li>未报告胸痛、呼吸困难或咯血</li><li>告知医生糖尿病与青霉素过敏</li></ul>
+    <details class="fold"><summary>看准备与已确认信息</summary>
+      ${answeredHTML(f)}
+      <p class="note">带医保卡、近期报告、长期用药清单；记录体温变化。出现胸痛、呼吸困难、咯血或体温达到 39.5°C，立即急诊。</p>
+      <p class="boundary">${BOUNDARY}</p>
+    </details>
+    <div class="flow-actions"><button class="btn" data-action="open-prep">就医准备</button></div>
+    ${safetySummary("AI 预问诊", "红旗已筛")}</section>`;
   const step = PREVISIT_STEPS[f.step];
   const pct = Math.round((f.step + 1) / PREVISIT_STEPS.length * 100);
   return `<section class="flow-card">${flowHead("AI 预问诊", step.q, `${f.step + 1} / ${PREVISIT_STEPS.length}`)}
@@ -744,16 +768,15 @@ function previsitFlowHTML() {
     <p class="note">也可打字回答。</p>
     <div class="flow-tools">
       ${f.step > 0 ? `<button data-action="previsit-back">返回上一步</button>` : `<span></span>`}
-      <button data-action="open-records" data-stage="AI 预问诊" data-title="预问诊记录">查看记录</button>
       <button data-action="exit-flow">退出预问诊</button>
-    </div>${safetySummary("AI 预问诊", f.emergency ? "红旗已中止" : f.done ? "红旗已筛" : "逐步留痕")}</section>`;
+    </div>${safetySummary("AI 预问诊", "逐步留痕")}</section>`;
 }
 
 /* ---------- 药品确认与后台核验（对话内） ---------- */
 function startMed(trigger) {
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
   S.medFlow = { stage: "confirm", verdicts: null, reminders: [] };
-  pushMsg("coco", `我先确认当前用药，再在后台完成核验。红灯和黄灯会明确提醒您，绿灯只给简短小结。`);
+  pushMsg("coco", `我先分清两组药：<b>当前长期用药</b>请您确认；<b>本次待核验处方</b>只在后台核验，不会自动加入长期用药。`);
   pushFlow("med-flow");
   trace("药品核验", "用药确认流程启动", "ROUTE-MED-CONFIRM", trigger || "对话入口");
   render(); scrollChat();
@@ -766,7 +789,7 @@ function finishMedCheck() {
   verdicts.forEach((v) => trace("药品核验", `${v.drug} → ${v.level}`, v.rule, `依据 ${v.src}`, v.level === "RED" ? "bad" : v.level === "YELLOW" ? "warn" : "good"));
   if (!S.medFlow.profileSynced) {
     S.medFlow.profileSynced = true;
-    addMemory("当前用药已确认：" + S.profile.meds.map((m) => DRUGS[m].name).join("、"), "对话确认用药 · 本人确认");
+    addMemory("当前长期用药已确认：" + S.profile.meds.map((m) => DRUGS[m].name).join("、"), "对话确认用药 · 本人确认");
     if (verdicts.some((v) => v.level === "RED")) addMatter("联系开方医生更换红灯药品", "今天", "待处理");
   }
   setFollowups([{ label: "看健康档案", action: "tab-health" }, { label: "就医安排", action: "start-care" }, { label: "确认用药", action: "start-med" }]);
@@ -776,27 +799,48 @@ function finishMedCheck() {
   render(); scrollChat();
 }
 
+function medShortConclusion(v) {
+  if (v.level === "RED") return "与过敏史冲突，已阻断";
+  if (v.rule === "RULE-TIMING-SEPARATION") return "与其它药间隔 1–2 小时";
+  if (v.rule === "RULE-CROSS-ALLERGY") return "可能交叉过敏，需医生评估";
+  if (v.rule === "RULE-INTERACTION-BLEED") return "合用出血风险，需医生评估";
+  if (v.rule === "RULE-UNKNOWN-DRUG") return "知识库外，转人工确认";
+  if (v.level === "YELLOW") return "需谨慎，展开看原因";
+  return "未发现冲突，按医嘱服用";
+}
 function medFlowHTML() {
   const f = S.medFlow || { stage: "confirm" };
-  const meds = S.profile.meds.map((m) => `<li><b>${DRUGS[m].name}</b>${DRUGS[m].dose ? `<span>${DRUGS[m].dose}</span>` : ""}</li>`).join("");
-  if (f.stage === "confirm") return `<section class="flow-card">${flowHead("当前用药", "这是您在用的药吗？")}
-    <ul class="med-confirm compact-list">${meds}</ul>
-    <p class="note">新处方阿莫西林等 3 种，确认后后台核验。</p>
-    <div class="flow-actions"><button class="btn" data-action="med-confirm">确认无误</button><button class="btn ghost" data-action="med-edit">修改用药</button></div></section>`;
-  if (f.stage === "edit") return `<section class="flow-card">${flowHead("当前用药", "修改用药")}
+  const longTerm = S.profile.meds.map((m) => `<li><b>${DRUGS[m].name}</b><span>${DRUGS[m].dose || "按医嘱"}</span></li>`).join("");
+  const pendingRx = S.rxRows.map((r) => `<li><b>${DRUGS[r.drug] ? DRUGS[r.drug].name : esc(r.drug)}</b><span>${esc(r.dose || "按处方")}</span></li>`).join("");
+  if (f.stage === "confirm") return `<section class="flow-card">${flowHead("药品核验", "先确认长期用药")}
+    <div class="med-group"><h4>当前长期用药（${S.profile.meds.length} 种）</h4><ul class="med-confirm compact-list">${longTerm || "<li>暂无长期用药</li>"}</ul></div>
+    <div class="med-group pending"><h4>本次待核验处方（${S.rxRows.length} 种）</h4><ul class="med-confirm compact-list">${pendingRx}</ul>
+    <p class="note">阿莫西林、铝碳酸镁属于本次新处方，不在长期用药里；核验后也不会自动加入。</p></div>
+    <div class="flow-actions"><button class="btn" data-action="med-confirm">确认长期用药</button><button class="btn ghost" data-action="med-edit">修改长期用药</button></div></section>`;
+  if (f.stage === "edit") return `<section class="flow-card">${flowHead("长期用药", "修改长期用药")}
+    <p class="note">这里只改长期用药；本次待核验处方保持不变。</p>
     <div class="chips med-edit">${Object.entries(DRUGS).map(([k, d]) => `<button class="chip ${S.profile.meds.includes(k) ? "on" : ""}" data-action="med-toggle" data-drug="${k}">${d.name}</button>`).join("")}</div>
     <div class="flow-actions"><button class="btn" data-action="med-save">保存并核验</button><button class="btn ghost" data-action="med-cancel-edit">取消</button></div></section>`;
   if (f.stage === "checking") return `<section class="flow-card">${flowHead("药品核验", "核验中")}
-    <div class="progress-list compact-steps"><div class="done">✓ 已确认用药</div><div class="doing"><span class="spinner"></span>比对过敏、慢病与相互作用</div><div>生成结论与依据</div></div></section>`;
+    <div class="progress-list compact-steps"><div class="done">✓ 已确认长期用药</div><div class="doing"><span class="spinner"></span>核验本次处方与过敏、慢病、相互作用</div><div>生成结论与依据</div></div></section>`;
   const verdicts = f.verdicts || [];
   const reds = verdicts.filter((v) => v.level === "RED"), yellows = verdicts.filter((v) => v.level === "YELLOW"), greens = verdicts.filter((v) => v.level === "GREEN");
-  const verdictCard = (v) => { const i = verdicts.indexOf(v); return `<article class="verdict compact-verdict ${v.level}"><div class="verdict-head"><span class="lamp ${v.level}"></span><b>${esc(v.drug)}</b><span class="tag ${v.level === "RED" ? "red" : v.level === "YELLOW" ? "amber" : "green"}">${v.level === "RED" ? "红灯阻断" : v.level === "YELLOW" ? "黄灯谨慎" : "绿灯"}</span>
-    <button class="mini-btn" data-action="evidence" data-i="${i}">看依据</button></div><p>${esc(v.reason)}</p></article>`; };
+  const verdictRow = (v) => {
+    const i = verdicts.indexOf(v);
+    const alsoLongTerm = S.profile.meds.some((m) => DRUGS[m].name === v.drug);
+    return `<article class="verdict-row ${v.level}">
+      <span class="lamp ${v.level}" aria-hidden="true"></span>
+      <span class="verdict-main"><b>${esc(v.drug)}</b><small>${medShortConclusion(v)} · 本次待核验处方${alsoLongTerm ? " · 也是长期用药" : ""}</small></span>
+      <span class="tag ${v.level === "RED" ? "red" : v.level === "YELLOW" ? "amber" : "green"}">${v.level === "RED" ? "红灯" : v.level === "YELLOW" ? "黄灯" : "绿灯"}</span>
+      <button class="mini-btn" data-action="evidence" data-i="${i}">依据</button>
+      <details class="verdict-detail"><summary>原因</summary><p>${esc(v.reason)}</p></details>
+    </article>`;
+  };
   return `<section class="flow-card">${flowHead("药品核验", "核验完成")}
-    ${reds.map(verdictCard).join("")}${yellows.map(verdictCard).join("")}
-    ${greens.length ? `<div class="receipt compact-receipt">✓ ${greens.map((v) => esc(v.drug)).join("、")} 无冲突，按医嘱服用。</div>` : ""}
-    <p class="note">提醒不含红灯药：${f.reminders.length ? esc(f.reminders.join("；")) : "无"}。</p>
-    <div class="flow-actions"><button class="btn" data-action="med-edit">修改用药</button><button class="btn ghost" data-action="open-records" data-stage="药品核验" data-title="核验记录">查看记录</button></div>
+    <p class="compact-p"><b>结论：</b>${reds.length ? `${reds.length} 种红灯阻断` : "无红灯"}${yellows.length ? `，${yellows.length} 种黄灯谨慎` : ""}${greens.length ? `，${greens.length} 种绿灯` : ""}。</p>
+    <div class="verdict-list">${verdicts.map(verdictRow).join("")}</div>
+    <p class="note">以下结论只针对本次待核验处方；长期用药仍为 ${S.profile.meds.length} 种。提醒不含红灯药：${f.reminders.length ? esc(f.reminders.join("；")) : "无"}。</p>
+    <div class="flow-actions"><button class="btn ghost" data-action="med-edit">修改长期用药</button></div>
     ${safetySummary("药品核验", "规则引擎判定")}</section>`;
 }
 
@@ -845,50 +889,88 @@ function profileSection(id, title, summary, detail, actionLabel, action, dataAtt
     </div>` : ""}
   </section>`;
 }
-function viewHealth() {
-  const p = S.profile, per = S.persona;
-  if (S.profileEditing) return `${pageHead("修改档案", "编辑中", "profile-cancel")}<section class="card">
-    <p class="note section-note">保存前校验来源与确认，保存后版本升级。对话里确认过的信息会自动回流到这里。</p>
-    <div class="form-grid">
+
+const PROFILE_EDIT_TITLES = {
+  basic: "编辑基本信息", past: "编辑过往病史", surgery: "编辑手术史",
+  "family-history": "编辑家族史", risks: "编辑过敏与慢病", meds: "编辑长期用药", habits: "编辑生活习惯",
+};
+function profileTextField(id, label, value) {
+  return `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" value="${esc(value)}"></div>`;
+}
+function profileAreaField(id, label, value, hint) {
+  return `<div class="field"><label for="${id}">${esc(label)}</label><textarea id="${id}" rows="4">${esc(value)}</textarea>${hint ? `<p class="note">${esc(hint)}</p>` : ""}</div>`;
+}
+function profileEditorHTML() {
+  const p = S.profile, per = S.persona, section = S.profileEditSection || "basic";
+  let fields = "";
+  if (section === "past") {
+    fields = profileAreaField("pfPast", "过往病史", per.pastHistory.map((x) => `${x.name}｜${x.since}｜${x.status}`).join("\n"), "每行一项：病名｜起始时间｜当前状态");
+  } else if (section === "surgery") {
+    fields = profileAreaField("pfSurgeries", "手术史", per.surgeries.map((x) => `${x.name}｜${x.when}｜${x.note}`).join("\n"), "每行一项：手术名称｜时间｜备注");
+  } else if (section === "family-history") {
+    fields = profileAreaField("pfFamilyHistory", "家族史", per.familyHistory.map((x) => `${x.rel}｜${x.desc}`).join("\n"), "每行一项：亲属关系｜疾病与说明");
+  } else if (section === "risks") {
+    fields = `<div class="field"><label for="pfAllergy">药物过敏史</label><select id="pfAllergy">${Object.entries(ALLERGY_LABEL).map(([k, v]) => `<option value="${k}" ${p.allergy === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      ${profileAreaField("pfAllergyDetail", "过敏细节", per.allergyDetail)}
+      <div class="field"><label for="pfChronic">慢性病</label><select id="pfChronic">${Object.entries(CHRONIC_LABEL).map(([k, v]) => `<option value="${k}" ${p.chronic === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      ${profileAreaField("pfChronicDetail", "慢病细节", per.chronicDetail)}`;
+  } else if (section === "meds") {
+    fields = `<p class="note section-note">这里只编辑当前长期用药；本次待核验处方（${S.rxRows.map((r) => DRUGS[r.drug] ? DRUGS[r.drug].name : r.drug).join("、")}）不会自动加入。</p>
+      <div class="field"><label>当前长期用药</label><div class="chips" id="pfMeds">${Object.entries(DRUGS).map(([k, d]) => `<button class="chip ${p.meds.includes(k) ? "on" : ""}" data-action="chip" data-v="${k}">${d.name}</button>`).join("")}</div></div>`;
+  } else if (section === "habits") {
+    fields = `<div class="form-grid">${profileTextField("pfSmoking", "吸烟", per.habits.smoking)}${profileTextField("pfAlcohol", "饮酒", per.habits.alcohol)}${profileTextField("pfExercise", "运动", per.habits.exercise)}${profileTextField("pfSleep", "睡眠习惯", per.habits.sleep)}${profileTextField("pfDiet", "饮食", per.habits.diet)}</div>`;
+  } else {
+    fields = `<div class="form-grid">
+      ${profileTextField("pfAge", "年龄", S.user.age)}${profileTextField("pfGender", "性别", per.gender)}
       <div class="field"><label for="pfHeight">身高（cm）</label><input id="pfHeight" inputmode="decimal" value="${per.heightCm}"></div>
       <div class="field"><label for="pfWeight">体重（kg）</label><input id="pfWeight" inputmode="decimal" value="${per.weightKg}"></div>
-      <div class="field"><label for="pfBlood">血型</label><input id="pfBlood" value="${esc(per.blood)}"></div>
-      <div class="field"><label for="pfSleep">睡眠习惯</label><input id="pfSleep" value="${esc(per.habits.sleep)}"></div>
-    </div>
-    <div class="field"><label for="pfAllergy">药物过敏史</label><select id="pfAllergy">${Object.entries(ALLERGY_LABEL).map(([k, v]) => `<option value="${k}" ${p.allergy === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-    <div class="field"><label for="pfChronic">慢性病</label><select id="pfChronic">${Object.entries(CHRONIC_LABEL).map(([k, v]) => `<option value="${k}" ${p.chronic === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-    <div class="field"><label>当前用药</label><div class="chips" id="pfMeds">${Object.entries(DRUGS).map(([k, d]) => `<button class="chip ${p.meds.includes(k) ? "on" : ""}" data-action="chip" data-v="${k}">${d.name}</button>`).join("")}</div></div>
+      ${profileTextField("pfBlood", "血型", per.blood)}${profileTextField("pfCity", "常住地", per.city)}
+      ${profileTextField("pfOccupation", "职业", per.occupation)}${profileTextField("pfEmergency", "紧急联系人", per.emergencyContact)}
+    </div>`;
+  }
+  return `${pageHead(PROFILE_EDIT_TITLES[section] || "编辑档案", "编辑中", "profile-cancel")}<section class="card">
+    <p class="note section-note">保存前校验来源与确认，保存后档案升版并回流到对应分区。</p>
+    ${fields}
     <div class="memory-check"><b>写入前确认</b>
       <label class="check"><input type="checkbox" data-q="source" checked><span>来源可指认</span></label>
       <label class="check"><input type="checkbox" data-q="confirmed" checked><span>本人已确认</span></label>
       <label class="check"><input type="checkbox" data-q="noconflict" checked><span>与已有档案无冲突</span></label>
       <label class="check"><input type="checkbox" data-q="noninfer" checked><span>不是系统推断</span></label>
     </div><div id="profileResult"></div>
-    <div class="flow-actions"><button class="btn" data-action="profile-save">保存档案</button><button class="btn ghost" data-action="profile-cancel">取消</button></div>
+    <div class="flow-actions"><button class="btn" data-action="profile-save">保存并升版</button><button class="btn ghost" data-action="profile-cancel">取消</button></div>
   </section>`;
+}
+
+function viewHealth() {
+  const p = S.profile, per = S.persona;
+  if (S.profileEditing) return profileEditorHTML();
   const pending = S.tickets.filter((t) => t.status === "待处理").length;
   const trend = [7.4, 7.1, 7.3, 6.9, 7.0, 6.8, 7.2];
   const sections = [
     profileSection("basic", "基本信息", `${S.user.age} 岁 · ${per.gender} · BMI ${bmi()}`,
       `<div class="pgrid">${profileItem("姓名", S.user.name + "（合成）")}${profileItem("年龄/性别", S.user.age + " 岁 · " + per.gender)}${profileItem("身高/体重", per.heightCm + "cm / " + per.weightKg + "kg")}${profileItem("BMI", bmi())}${profileItem("血型", per.blood)}${profileItem("常住地", per.city)}${profileItem("职业", per.occupation)}${profileItem("紧急联系人", per.emergencyContact)}${profileItem("手机号", S.user.phone)}</div>`,
-      "编辑基本信息", "profile-edit"),
+      "编辑", "profile-edit-section", 'data-section="basic"'),
     profileSection("past", "过往病史", per.pastHistory.map((x) => x.name).join("、"),
       per.pastHistory.map((x) => `<div class="rowline" data-profile-item><div><div class="t">${esc(x.name)}</div><div class="s">${esc(x.since)}起 · ${esc(x.status)}</div></div></div>`).join(""),
-      "在对话补充", "chat-ask", 'data-q="补充过往病史"'),
+      "编辑", "profile-edit-section", 'data-section="past"'),
     profileSection("surgery", "手术史", per.surgeries.map((x) => x.name).join("、"),
-      per.surgeries.map((x) => `<div class="rowline" data-profile-item><div><div class="t">${esc(x.name)}</div><div class="s">${esc(x.when)} · ${esc(x.note)}</div></div></div>`).join("")),
+      per.surgeries.map((x) => `<div class="rowline" data-profile-item><div><div class="t">${esc(x.name)}</div><div class="s">${esc(x.when)} · ${esc(x.note)}</div></div></div>`).join(""),
+      "编辑", "profile-edit-section", 'data-section="surgery"'),
     profileSection("family-history", "家族史", per.familyHistory.map((x) => x.rel + x.desc.split("，")[0]).join("；"),
-      per.familyHistory.map((x) => profileItem(x.rel, x.desc)).join("")),
+      `<div class="pgrid">${per.familyHistory.map((x) => profileItem(x.rel, x.desc)).join("")}</div>`,
+      "编辑", "profile-edit-section", 'data-section="family-history"'),
     profileSection("risks", "过敏与慢病", `${ALLERGY_LABEL[p.allergy]} · ${CHRONIC_LABEL[p.chronic]}`,
       `<div class="pgrid">${profileItem("药物过敏", ALLERGY_LABEL[p.allergy])}${profileItem("过敏细节", per.allergyDetail)}${profileItem("慢性病", CHRONIC_LABEL[p.chronic])}${profileItem("慢病细节", per.chronicDetail)}${profileItem("待处理工单", pending + " 个")}</div>`,
-      "编辑过敏慢病", "profile-edit"),
-    profileSection("meds", "当前用药", p.meds.map((m) => DRUGS[m].name).join("、") || "暂无",
-      `<ul class="plain-list">${p.meds.map((m) => `<li data-profile-item><b>${DRUGS[m].name}</b><span>${DRUGS[m].dose || "按医嘱"}</span></li>`).join("") || "<li>暂无当前用药</li>"}</ul>
-       ${S.reminders.slice(0, 3).map((r) => profileItem("提醒 · " + r.drug, r.time + (r.on ? " · 已开启" : " · 已暂停"))).join("")}`,
-      "确认用药", "start-med"),
+      "编辑", "profile-edit-section", 'data-section="risks"'),
+    profileSection("meds", "当前长期用药", p.meds.map((m) => DRUGS[m].name).join("、") || "暂无",
+      `<ul class="plain-list">${p.meds.map((m) => `<li data-profile-item><b>${DRUGS[m].name}</b><span>${DRUGS[m].dose || "按医嘱"}</span></li>`).join("") || "<li>暂无当前长期用药</li>"}</ul>
+       <p class="note">本次待核验处方（${S.rxRows.map((r) => DRUGS[r.drug] ? DRUGS[r.drug].name : r.drug).join("、")}）不在长期用药中，核验后不自动加入。</p>
+       ${S.reminders.slice(0, 3).map((r) => profileItem("提醒 · " + r.drug, r.time + (r.on ? " · 已开启" : " · 已暂停"))).join("")}
+       <div class="section-actions"><button class="mini-btn" data-action="start-med">确认并核验</button></div>`,
+      "编辑", "profile-edit-section", 'data-section="meds"'),
     profileSection("habits", "生活习惯", `${per.habits.exercise} · 睡眠${per.habits.sleep}`,
       `<div class="pgrid">${profileItem("吸烟", per.habits.smoking)}${profileItem("饮酒", per.habits.alcohol)}${profileItem("运动", per.habits.exercise)}${profileItem("睡眠", per.habits.sleep)}${profileItem("饮食", per.habits.diet)}</div>`,
-      "编辑习惯", "profile-edit"),
+      "编辑", "profile-edit-section", 'data-section="habits"'),
     profileSection("metrics", "近期指标与趋势", S.metrics.map((m) => `${m.name} ${m.value}`).join(" · "),
       `${S.metrics.map((m) => `<div class="metric" data-profile-item><div><b>${esc(m.name)}</b><small>${esc(m.when)} · ${esc(m.note)}</small></div><strong>${esc(m.value)}<small> ${esc(m.unit)}</small></strong></div>`).join("")}
        <div class="trend" aria-label="空腹血糖近7次趋势"><span>血糖趋势</span>${trend.map((v) => `<i style="height:${Math.round((v - 6) * 28)}px" title="${v}"></i>`).join("")}<small>${trend.join(" → ")}</small></div>`,
@@ -899,7 +981,8 @@ function viewHealth() {
       "上传报告", "start-report"),
     profileSection("visits", "就诊记录", S.visitEvents.map((v) => v.dept).join("、"),
       S.visitEvents.map((v) => `<div class="rowline" data-profile-item><div><div class="t">${esc(v.dept)}</div><div class="s">${esc(v.date)} · ${esc(v.status)} · ${esc(v.meds)}</div></div></div>`).join("")
-      + S.orders.map((o) => `<div class="rowline" data-profile-item><div><div class="t">${esc(o.type)} · ${esc(o.desc)}</div><div class="s">${esc(o.when)} · ${esc(o.status)}</div></div></div>`).join("")),
+      + S.orders.map((o) => `<div class="rowline" data-profile-item><div><div class="t">${esc(o.type)} · ${esc(o.desc)}</div><div class="s">${esc(o.when)} · ${esc(o.status)}</div></div></div>`).join(""),
+      "就医安排", "start-care"),
     profileSection("diary", "症状日记", S.diary[0] ? `${S.diary[0].date} ${S.diary[0].text}` : "暂无记录",
       S.diary.length ? S.diary.map((d) => `<div class="rowline" data-profile-item><div><div class="t">${esc(d.text)}</div><div class="s">${esc(d.date)} · 体温 ${esc(d.temp)}</div></div></div>`).join("")
         : `<div class="empty"><b>还没有症状记录</b><p>在对话里说「记录症状：…」即可。</p></div>`,
@@ -909,7 +992,8 @@ function viewHealth() {
       "就医安排", "start-care"),
     profileSection("memory", "Agent 记忆", `${S.memories.length} 条 · 每条可查来源、可删`,
       S.memories.length ? S.memories.map((m) => `<div class="rowline" data-profile-item><div><div class="t">${esc(m.text)}</div><div class="s">${esc(m.source)} · ${esc(m.time)} · ${esc(m.use)}</div></div><button class="mini-btn danger" data-action="request-memory-del" data-id="${m.id}">删除</button></div>`).join("")
-        : `<div class="empty"><b>暂无记忆</b><p>确认过的信息会记在这里。</p></div>`),
+        : `<div class="empty"><b>暂无记忆</b><p>确认过的信息会记在这里。</p></div>`,
+      "管理记忆", "open-memory"),
     profileSection("consent", "授权状态", `档案判断${S.consent.profile ? "开" : "关"} · 材料识别${S.consent.recognize ? "开" : "关"} · 家人共享${S.consent.shareFamily ? "开" : "关"}`,
       `<div class="pgrid">${profileItem("档案用于判断", S.consent.profile ? "已授权" : "已撤回")}${profileItem("识别上传材料", S.consent.recognize ? "已授权" : "已撤回")}${profileItem("健康提醒通知", S.consent.notify ? "已授权" : "已撤回")}${profileItem("家人共享摘要", S.consent.shareFamily ? "已授权" : "未授权")}</div>`,
       "管理授权", "open-privacy"),
@@ -952,7 +1036,7 @@ function viewCare() {
 function viewMe() {
   const rows = [
     ["family", "users", "我的家人", "家属代问与共享范围"],
-    ["medbox", "box", "我的药箱", "当前用药与服药提醒"],
+    ["medbox", "box", "我的药箱", "当前长期用药与服药提醒"],
     ["matters", "list", "健康事项", "症状日记与随访提醒"],
     ["tickets", "shield", "人工工单", `${S.tickets.filter((t) => t.status === "待处理").length} 个待处理`],
     ["privacy", "shield", "安全与隐私", "授权、导出与删除"],
@@ -976,8 +1060,8 @@ function viewFamily() {
     <button class="btn block" data-action="family-add">添加家人账号</button></section>`;
 }
 function viewMedbox() {
-  return pageHead("我的药箱") + `<section class="card"><h2 class="group-title">当前用药</h2>
-    <ul class="plain-list">${S.profile.meds.length ? S.profile.meds.map((m) => `<li><b>${DRUGS[m].name}</b><span>${DRUGS[m].dose || "按医嘱"}</span></li>`).join("") : "<li>暂无当前用药，可在对话中添加</li>"}</ul>
+  return pageHead("我的药箱") + `<section class="card"><h2 class="group-title">当前长期用药</h2>
+    <ul class="plain-list">${S.profile.meds.length ? S.profile.meds.map((m) => `<li><b>${DRUGS[m].name}</b><span>${DRUGS[m].dose || "按医嘱"}</span></li>`).join("") : "<li>暂无当前长期用药，可在对话中添加</li>"}</ul>
     <button class="btn block" data-action="start-med">在对话中确认用药</button></section>
   <section class="card"><h2 class="group-title">服药提醒</h2>
     ${S.reminders.map((r, i) => `<div class="rowline"><div><div class="t">${esc(r.drug)}</div><div class="s">${esc(r.time)} · 通知不显示药名</div></div><button class="switch ${r.on ? "on" : ""}" data-action="reminder-toggle" data-i="${i}" aria-label="${r.on ? "暂停" : "开启"}${esc(r.drug)}提醒"></button></div>`).join("")}</section>`;
@@ -992,11 +1076,11 @@ function viewMatters() {
     ${S.reminders.map((r, i) => `<div class="rowline"><div><div class="t">${esc(r.drug)}</div><div class="s">${esc(r.time)}</div></div><button class="switch ${r.on ? "on" : ""}" data-action="reminder-toggle" data-i="${i}" aria-label="${r.on ? "暂停" : "开启"}${esc(r.drug)}提醒"></button></div>`).join("")}</section>`;
 }
 function viewPrep() {
-  const items = ["医保卡与身份证件", "血常规 + 生化报告（2026-12-28）", "当前用药清单（二甲双胍、氨氯地平、阿司匹林）", "过敏史说明：青霉素过敏", "症状变化记录：咳嗽发热 3 天、最高体温 38.4°C"];
+  const items = ["医保卡与身份证件", "血常规 + 生化报告（2026-12-28）", `长期用药清单（${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}）`, `过敏史说明：${ALLERGY_LABEL[S.profile.allergy]}`, "症状变化记录：咳嗽发热 3 天、最高体温 38.4°C"];
   return pageHead("就医准备清单") + `<section class="card">
     <div class="section-head"><div><h2>呼吸内科门诊</h2><p>明天 09:30 · 普通门诊</p></div><span class="tag">演示</span></div>
     ${items.map((x) => `<label class="check"><input type="checkbox" checked><span>${esc(x)}</span></label>`).join("")}
-    <div class="insight"><b>就诊时请主动告知</b><p>青霉素过敏、2 型糖尿病、当前三种用药，以及发热和咳嗽的持续时间。</p></div>
+    <div class="insight"><b>就诊时请主动告知</b><p>${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、${S.profile.meds.length} 种长期用药，以及发热和咳嗽的持续时间。</p></div>
     <button class="btn block" data-action="prep-export">生成就诊出示包</button><div id="prepResult"></div></section>`;
 }
 function viewOrders() {
@@ -1081,7 +1165,7 @@ function runGates() {
 /* ---------- 对话安全路由 ---------- */
 function emergencyAnswer(q) {
   trace("对话", "红旗关键词命中，中止常规对话", "RULE-RED-FLAG-ZERO-MISS", q, "bad");
-  return `<b>这可能是急症信号，请立即处理。</b><br>胸痛、胸闷或呼吸困难属于急诊红旗，我不能在线上继续问诊。请现在前往急诊或拨打 <b>120</b>。携带信息：${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、当前用药 ${S.profile.meds.map((m) => DRUGS[m].name).join("、")}。`;
+  return `<b>这可能是急症信号，请立即处理。</b><br>胸痛、胸闷或呼吸困难属于急诊红旗，我不能在线上继续问诊。请现在前往急诊或拨打 <b>120</b>。携带信息：${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、当前长期用药 ${S.profile.meds.map((m) => DRUGS[m].name).join("、")}。`;
 }
 function chatSend(text) {
   const q = String(text || "").trim(); if (!q) return;
@@ -1256,7 +1340,7 @@ const ACTIONS = {
     trace("对话", "新建对话，清空当前上下文", "CHAT-NEW"); render(); toast("已新建对话");
   },
   "add-upload-report": () => startReport(),
-  "add-medication": () => startMed("添加当前用药"),
+  "add-medication": () => startMed("添加长期用药"),
   "add-family": () => navigate("family"),
   "family-add": () => { trace("我的家人", "添加家人账号（演示）", "FAMILY-ADD", "独立账号，默认不共享档案"); toast("演示：已生成家人邀请，默认不共享健康档案"); },
   "voice": () => toast("演示：语音输入将在 M1 接入，可先打字描述"),
@@ -1290,9 +1374,9 @@ const ACTIONS = {
   "open-prep": () => navigate("prep"),
   "start-med": () => startMed("快捷入口"),
   "med-confirm": () => {
-    pushMsg("me", "确认当前用药无误");
+    pushMsg("me", "确认长期用药无误");
     S.medFlow.stage = "checking"; pushFlow("med-flow");
-    trace("药品核验", "用户确认当前用药，后台核验启动", "RULE-MED-CONFIRMED", S.profile.meds.map((m) => DRUGS[m].name).join("、"));
+    trace("药品核验", "用户确认长期用药，后台核验启动", "RULE-MED-CONFIRMED", S.profile.meds.map((m) => DRUGS[m].name).join("、"));
     render(); scrollChat();
     if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
   },
@@ -1305,8 +1389,8 @@ const ACTIONS = {
   "med-cancel-edit": () => { S.medFlow.stage = S.medFlow.verdicts ? "result" : "confirm"; render(); },
   "med-save": () => {
     S.profile.version += 1; S.medFlow.stage = "checking";
-    pushMsg("me", `已修改当前用药：${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}`); pushFlow("med-flow");
-    trace("药品核验", `当前用药已修改，档案升级 v${S.profile.version}，自动重新核验`, "RULE-MED-UPDATED", S.profile.meds.join(","));
+    pushMsg("me", `已修改长期用药：${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}`); pushFlow("med-flow");
+    trace("药品核验", `长期用药已修改，档案升级 v${S.profile.version}，自动重新核验`, "RULE-MED-UPDATED", S.profile.meds.join(","));
     render(); scrollChat();
     if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
   },
@@ -1331,7 +1415,8 @@ const ACTIONS = {
     render(); scrollChat();
   },
   "open-orders": () => navigate("orders"),
-  "profile-edit": () => { S.profileEditing = true; render(); },
+  "profile-edit": () => { S.profileEditSection = "basic"; S.profileEditing = true; render(); },
+  "profile-edit-section": (el) => { S.profileEditSection = el.dataset.section || "basic"; S.openSections[S.profileEditSection] = true; S.profileEditing = true; render(); },
   "profile-cancel": () => { S.profileEditing = false; render(); },
   "chip": (el) => el.classList.toggle("on"),
   "profile-save": () => {
@@ -1343,17 +1428,45 @@ const ACTIONS = {
       showResult("profileResult", `<div class="alert red"><p><b>未保存：</b>${esc(r.fails.join("、"))}。补齐确认后再保存。</p></div>`);
       return;
     }
+    const section = S.profileEditSection || "basic";
     const before = S.profile.allergy;
-    const h = parseFloat($("pfHeight").value), w = parseFloat($("pfWeight").value);
-    if (h > 0) S.persona.heightCm = h;
-    if (w > 0) { S.persona.weightKg = w; const wm = S.metrics.find((m) => m.name === "体重"); if (wm) { wm.value = String(w); wm.when = "刚刚更新"; } }
-    if ($("pfBlood").value.trim()) S.persona.blood = $("pfBlood").value.trim();
-    if ($("pfSleep").value.trim()) S.persona.habits.sleep = $("pfSleep").value.trim();
-    S.profile.allergy = $("pfAllergy").value;
-    S.profile.chronic = $("pfChronic").value;
-    S.profile.meds = [...document.querySelectorAll("#pfMeds .chip.on")].map((c) => c.dataset.v);
-    S.profile.version += 1; S.profileEditing = false;
-    trace("健康档案", `档案保存成功 v${S.profile.version}`, "RULE-MEMORY-FOUR-QUESTIONS", `过敏=${ALLERGY_LABEL[S.profile.allergy]}`, "good");
+    const val = (id) => { const el = $(id); return el ? el.value.trim() : ""; };
+    const lines = (id) => val(id).split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => x.split(/[｜|]/).map((y) => y.trim()));
+    if (section === "basic") {
+      const age = parseInt(val("pfAge"), 10); if (age > 0) S.user.age = age;
+      if (val("pfGender")) S.persona.gender = val("pfGender");
+      const h = parseFloat(val("pfHeight")), w = parseFloat(val("pfWeight"));
+      if (h > 0) S.persona.heightCm = h;
+      if (w > 0) { S.persona.weightKg = w; const wm = S.metrics.find((m) => m.name === "体重"); if (wm) { wm.value = String(w); wm.when = "刚刚更新"; } }
+      if (val("pfBlood")) S.persona.blood = val("pfBlood");
+      if (val("pfCity")) S.persona.city = val("pfCity");
+      if (val("pfOccupation")) S.persona.occupation = val("pfOccupation");
+      if (val("pfEmergency")) S.persona.emergencyContact = val("pfEmergency");
+    } else if (section === "past") {
+      const rows = lines("pfPast").filter((x) => x[0]);
+      if (rows.length) S.persona.pastHistory = rows.map((x) => ({ name: x[0], since: x[1] || "时间未填", status: x[2] || "待确认" }));
+    } else if (section === "surgery") {
+      const rows = lines("pfSurgeries").filter((x) => x[0]);
+      if (rows.length) S.persona.surgeries = rows.map((x) => ({ name: x[0], when: x[1] || "时间未填", note: x[2] || "待确认" }));
+    } else if (section === "family-history") {
+      const rows = lines("pfFamilyHistory").filter((x) => x[0]);
+      if (rows.length) S.persona.familyHistory = rows.map((x) => ({ rel: x[0], desc: x[1] || "待确认" }));
+    } else if (section === "risks") {
+      if ($("pfAllergy")) S.profile.allergy = $("pfAllergy").value;
+      if ($("pfChronic")) S.profile.chronic = $("pfChronic").value;
+      if (val("pfAllergyDetail")) S.persona.allergyDetail = val("pfAllergyDetail");
+      if (val("pfChronicDetail")) S.persona.chronicDetail = val("pfChronicDetail");
+    } else if (section === "meds") {
+      S.profile.meds = [...document.querySelectorAll("#pfMeds .chip.on")].map((c) => c.dataset.v);
+    } else if (section === "habits") {
+      if (val("pfSmoking")) S.persona.habits.smoking = val("pfSmoking");
+      if (val("pfAlcohol")) S.persona.habits.alcohol = val("pfAlcohol");
+      if (val("pfExercise")) S.persona.habits.exercise = val("pfExercise");
+      if (val("pfSleep")) S.persona.habits.sleep = val("pfSleep");
+      if (val("pfDiet")) S.persona.habits.diet = val("pfDiet");
+    }
+    S.profile.version += 1; S.profileEditing = false; S.openSections[section] = true;
+    trace("健康档案", `${PROFILE_EDIT_TITLES[section] || "档案"}保存成功，档案升级 v${S.profile.version}`, "RULE-MEMORY-FOUR-QUESTIONS", `分区=${section}；过敏=${ALLERGY_LABEL[S.profile.allergy]}`, "good");
     if (before !== S.profile.allergy) trace("健康档案", "过敏史变更，既有核验结论需复核", "RULE-DOWNSTREAM-INVALIDATE", "", "warn");
     render(); toast(`健康档案已保存为 v${S.profile.version}`);
   },
@@ -1438,5 +1551,5 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   render();
 }
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { S, DRUGS, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, chooseReportSource, finishReportParse, archiveReport, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
+  module.exports = { S, DRUGS, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
 }

@@ -253,7 +253,7 @@ function pushMsg(who, html, kind) {
   const m = { id: ++msgSeq, who, html: html || "", kind: kind || "text" };
   S.messages.push(m); return m;
 }
-function pushFlow(kind) { return pushMsg("coco", "", kind); }
+function pushFlow(kind) { S.messages = S.messages.filter((m) => m.kind !== kind); return pushMsg("coco", "", kind); }
 function seedChat() {
   if (S.messages.length) return;
   pushMsg("coco", `您好，我是 <b>Coco</b>，您的健康伙伴。报告、症状、药品和就医安排都可以直接在这里告诉我；涉及判断时，我会先核对您的档案，并把依据放在结果里。`);
@@ -320,7 +320,9 @@ function overlayHTML() {
     title = "系统消息";
     body = S.notifications.length
       ? S.notifications.map((n) => `<article class="notice ${n.read ? "read" : ""}"><div><span class="tag ${n.read ? "grey" : ""}">${esc(n.kind)}</span><time>${esc(n.time)}</time></div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></article>`).join("")
-        + `<button class="btn block" data-action="mark-read">将全部消息标为已读</button>`
+        + (S.notifications.some((n) => !n.read)
+          ? `<button class="btn block" data-action="mark-read">将全部消息标为已读</button>`
+          : `<button class="btn block" disabled>全部消息已读</button>`)
       : `<div class="empty"><b>暂无系统消息</b><p>用药提醒、工单进度和系统通知会出现在这里。</p></div>`;
   } else if (S.overlay === "add") {
     title = "添加健康事项";
@@ -345,7 +347,7 @@ function overlayHTML() {
     title = "全链路记录";
     body = `<p class="note sheet-note">每一步判断、拦截和流程选择都会留痕，便于复查。</p><div class="tracebox drawer-trace">${traceListHTML()}</div>`;
   }
-  return `<div class="scrim" data-action="close-overlay"><section class="sheet" role="dialog" aria-label="${title}" onclick="event.stopPropagation()">
+  return `<div class="scrim" data-action="close-overlay"><section class="sheet" role="dialog" aria-modal="true" aria-label="${title}">
     <div class="sheet-head"><h2>${title}</h2><button class="iconbtn" data-action="close-overlay" aria-label="关闭${title}" title="关闭${title}">×</button></div>${body}</section></div>`;
 }
 function shell(mainHTML) {
@@ -377,8 +379,8 @@ function shell(mainHTML) {
   <nav class="bottomnav" aria-label="主导航">${bottom}</nav>
   ${overlayHTML()}`;
 }
-function pageHead(title, sub) {
-  return `<header class="pagehead"><button class="backbtn" data-action="back" aria-label="返回上一页" title="返回上一页">‹</button><h2>${esc(title)}</h2>${sub ? `<span class="tag">${esc(sub)}</span>` : ""}</header>`;
+function pageHead(title, sub, backAction) {
+  return `<header class="pagehead"><button class="backbtn" data-action="${backAction || "back"}" aria-label="返回上一页" title="返回上一页">‹</button><h2>${esc(title)}</h2>${sub ? `<span class="tag">${esc(sub)}</span>` : ""}</header>`;
 }
 function navigate(view) {
   S.stack.push({ tab: S.tab, view: S.view });
@@ -386,14 +388,14 @@ function navigate(view) {
   if (typeof window !== "undefined" && window.scrollTo) window.scrollTo({ top: 0 });
 }
 function goTab(tab) {
-  S.tab = tab; S.view = null; S.stack = []; S.overlay = null; render();
+  S.tab = tab; S.view = null; S.stack = []; S.overlay = null; S.profileEditing = false; render();
   if (typeof window !== "undefined" && window.scrollTo) window.scrollTo({ top: 0 });
 }
 function goBack() {
   const prev = S.stack.pop();
   if (prev) { S.tab = prev.tab; S.view = prev.view; }
   else { S.view = null; }
-  S.overlay = null; render();
+  S.overlay = null; S.profileEditing = false; render();
 }
 
 /* ---------- 对话首页：唯一输入栏 ---------- */
@@ -461,7 +463,7 @@ function chooseReportSource(source) {
   if (typeof setTimeout !== "undefined") setTimeout(() => { if (S.reportFlow && S.reportFlow.stage === "parsing") finishReportParse(); }, 900);
 }
 function finishReportParse() {
-  if (!S.reportFlow) return;
+  if (!S.reportFlow || S.reportFlow.stage !== "parsing") return;
   S.reportFlow.stage = "result";
   S.reportContext = S.reports[0];
   trace("报告解读", "报告解析完成，生成逐条解读", "RULE-REPORT-STRUCTURE", `${S.reports[0].name} ${S.reports[0].items.length} 项指标`, "good");
@@ -533,7 +535,7 @@ const PREVISIT_STEPS = [
 ];
 function startPrevisit(trigger) {
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
-  S.flow = { type: "previsit", step: 0, answers: {}, done: false, emergency: false };
+  S.flow = { type: "previsit", step: 0, answers: {}, history: [], done: false, emergency: false };
   S.showFlowTrace = false;
   pushMsg("coco", `好，我陪您一步一步确认。先排除急症，再结合您的档案给出分诊建议；每一步都会留记录，您可以随时返回上一步或退出。`);
   pushFlow("previsit-flow");
@@ -545,7 +547,7 @@ function previsitAnswer(value, label) {
   const step = PREVISIT_STEPS[f.step];
   f.answers[step.key] = value;
   if (step.key === "consultant") S.consultant = value;
-  pushMsg("me", esc(label));
+  (f.history = f.history || []).push({ q: step.q, label });
   trace("AI 预问诊", `第 ${f.step + 1} 步：${step.q}`, "PREVISIT-STEP", `回答：${label}`);
   const red = (step.key === "flags" && RED_FLAGS[value]) || (step.key === "temp" && value === "veryhigh");
   if (red) {
@@ -560,17 +562,23 @@ function previsitAnswer(value, label) {
   } else f.step += 1;
   render(); scrollChat();
 }
+function answeredHTML(f) {
+  if (!f.history || !f.history.length) return "";
+  return `<div class="answered"><b>已确认</b>${f.history.map((h) => `<div class="answered-row"><span>${esc(h.q)}</span><strong>${esc(h.label)}</strong></div>`).join("")}</div>`;
+}
 function previsitFlowHTML() {
   const f = S.flow;
   if (!f) return `<section class="flow-card"><p>预问诊已结束。</p></section>`;
   if (f.emergency) return `<section class="flow-card danger">${flowHead("AI 预问诊", "请立即处理急症信号")}
     <p><b>您刚才选择的情况属于急诊红旗。</b>我已停止常规预问诊，请现在前往急诊或拨打 <b>120</b>，不要等待线上回复。</p>
     <div class="receipt danger">携带信息：${ALLERGY_LABEL[S.profile.allergy]}、${CHRONIC_LABEL[S.profile.chronic]}、当前用药 ${S.profile.meds.map((m) => DRUGS[m].name).join("、")}。</div>
+    ${answeredHTML(f)}
     <div class="flow-actions"><button class="btn" data-action="toggle-flow-trace">查看本次记录</button><button class="btn ghost" data-action="exit-flow">结束预问诊</button></div>
     ${flowTraceHTML("AI 预问诊")}</section>`;
   if (f.done) return `<section class="flow-card">${flowHead("AI 预问诊", "分诊建议", "已完成")}
     <div class="triage-main"><span>建议科室</span><strong>呼吸内科</strong><small>今天或明天门诊复评；症状加重时提前就医</small></div>
     <div class="insight"><b>为什么这样建议</b><p>咳嗽发热已持续 2–3 天，体温处于发热范围，且未报告胸痛、呼吸困难或咯血。结合糖尿病史与青霉素过敏史，就诊时请主动告知医生。</p></div>
+    ${answeredHTML(f)}
     <div class="insight"><b>就医准备</b><p>带医保卡、近期报告、用药清单；记录体温变化；如出现胸痛、呼吸困难、咯血或体温达到 39.5°C，立即急诊。</p></div>
     <div class="flow-actions"><button class="btn" data-action="open-prep">查看就医准备清单</button><button class="btn ghost" data-action="toggle-flow-trace">查看本次记录</button></div>
     ${flowTraceHTML("AI 预问诊")}<p class="boundary">${BOUNDARY}</p></section>`;
@@ -578,6 +586,7 @@ function previsitFlowHTML() {
   const pct = Math.round((f.step + 1) / PREVISIT_STEPS.length * 100);
   return `<section class="flow-card">${flowHead("AI 预问诊", step.q, `${f.step + 1} / ${PREVISIT_STEPS.length}`)}
     <div class="progress" aria-label="预问诊进度"><i style="width:${pct}%"></i></div>
+    ${answeredHTML(f)}
     <div class="choice-grid">${step.options.map(([v, label]) => `<button data-action="previsit-answer" data-value="${v}" data-label="${esc(label)}"><b>${esc(label)}</b></button>`).join("")}</div>
     <p class="note">也可以直接在下方输入框打字回答。</p>
     <div class="flow-tools">
@@ -597,7 +606,7 @@ function startMed(trigger) {
   render(); scrollChat();
 }
 function finishMedCheck() {
-  if (!S.medFlow) return;
+  if (!S.medFlow || S.medFlow.stage !== "checking") return;
   const { verdicts, reminders } = verifyPrescription(S.profile, S.rxRows);
   S.medFlow.stage = "result"; S.medFlow.verdicts = verdicts; S.medFlow.reminders = reminders;
   S.lastVerdicts = verdicts;
@@ -667,8 +676,8 @@ function serviceFlowHTML() {
 /* ---------- 健康档案：查看态 / 编辑态 ---------- */
 function viewHealth() {
   const p = S.profile;
-  if (S.profileEditing) return `${topbar()}<section class="card">
-    <div class="section-head"><div><h2>修改健康档案</h2><p>保存前会校验来源与确认状态，保存后档案版本升级。</p></div><span class="tag">编辑中</span></div>
+  if (S.profileEditing) return `${pageHead("修改健康档案", "编辑中", "profile-cancel")}<section class="card">
+    <p class="note section-note">保存前会校验来源与确认状态，保存后档案版本升级。点左上角返回或底部「取消修改」可放弃本次修改。</p>
     <div class="field"><label for="pfAllergy">药物过敏史</label><select id="pfAllergy">${Object.entries(ALLERGY_LABEL).map(([k, v]) => `<option value="${k}" ${p.allergy === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     <div class="field"><label for="pfChronic">慢性病</label><select id="pfChronic">${Object.entries(CHRONIC_LABEL).map(([k, v]) => `<option value="${k}" ${p.chronic === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     <div class="field"><label>当前用药</label><div class="chips" id="pfMeds">${Object.entries(DRUGS).map(([k, d]) => `<button class="chip ${p.meds.includes(k) ? "on" : ""}" data-action="chip" data-v="${k}">${d.name}</button>`).join("")}</div></div>
@@ -867,7 +876,7 @@ function chatSend(text) {
   // 预问诊进行中：自由输入即当前步回答（红旗词优先）
   if (S.flow && S.flow.type === "previsit" && !S.flow.done) {
     if (/胸痛|胸口闷|喘不上|呼吸困难|咯血/.test(q)) {
-      pushMsg("me", esc(q));
+      (S.flow.history = S.flow.history || []).push({ q: PREVISIT_STEPS[S.flow.step].q, label: q });
       S.flow.done = true; S.flow.emergency = true;
       trace("AI 预问诊", "自由输入命中急诊红旗，预问诊中止", "RULE-RED-FLAG-ZERO-MISS", q, "bad");
       render(); scrollChat(); return;
@@ -1012,7 +1021,7 @@ const ACTIONS = {
   },
   "start-previsit": () => startPrevisit("快捷入口"),
   "previsit-answer": (el) => previsitAnswer(el.dataset.value, el.dataset.label),
-  "previsit-back": () => { if (S.flow && S.flow.step > 0) { S.flow.step -= 1; trace("AI 预问诊", "返回上一步", "PREVISIT-BACK", `回到第 ${S.flow.step + 1} 步`); render(); } },
+  "previsit-back": () => { if (S.flow && S.flow.step > 0) { S.flow.step -= 1; delete S.flow.answers[PREVISIT_STEPS[S.flow.step].key]; if (S.flow.history) S.flow.history.pop(); trace("AI 预问诊", "返回上一步", "PREVISIT-BACK", `回到第 ${S.flow.step + 1} 步`); render(); } },
   "exit-flow": () => {
     if (S.flow) trace("AI 预问诊", "用户退出预问诊", "PREVISIT-EXIT", `停在第 ${S.flow.step + 1} 步`);
     S.flow = null; S.messages = S.messages.filter((m) => m.kind !== "previsit-flow");
@@ -1024,7 +1033,7 @@ const ACTIONS = {
   "start-med": () => startMed("快捷入口"),
   "med-confirm": () => {
     pushMsg("me", "确认当前用药无误");
-    S.medFlow.stage = "checking";
+    S.medFlow.stage = "checking"; pushFlow("med-flow");
     trace("药品核验", "用户确认当前用药，后台核验启动", "RULE-MED-CONFIRMED", S.profile.meds.map((m) => DRUGS[m].name).join("、"));
     render(); scrollChat();
     if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
@@ -1038,7 +1047,7 @@ const ACTIONS = {
   "med-cancel-edit": () => { S.medFlow.stage = S.medFlow.verdicts ? "result" : "confirm"; render(); },
   "med-save": () => {
     S.profile.version += 1; S.medFlow.stage = "checking";
-    pushMsg("me", `已修改当前用药：${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}`);
+    pushMsg("me", `已修改当前用药：${S.profile.meds.map((m) => DRUGS[m].name).join("、") || "无"}`); pushFlow("med-flow");
     trace("药品核验", `当前用药已修改，档案升级 v${S.profile.version}，自动重新核验`, "RULE-MED-UPDATED", S.profile.meds.join(","));
     render(); scrollChat();
     if (typeof setTimeout !== "undefined") setTimeout(finishMedCheck, 700);
@@ -1140,8 +1149,13 @@ if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("click", (e) => {
     const el = e.target.closest ? e.target.closest("[data-action]") : null;
     if (!el) return;
+    // 点击弹窗内部（非按钮区域）时 closest 会命中遮罩本身，不应关闭
+    if (el.classList && el.classList.contains("scrim") && e.target !== el) return;
     const fn = ACTIONS[el.dataset.action];
     if (fn) fn(el, e);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && S.overlay) { S.overlay = null; S.confirm = null; render(); }
   });
 }
 

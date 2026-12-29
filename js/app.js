@@ -383,8 +383,6 @@ function scrollChat() {
   const go = () => {
     const h = (typeof document !== "undefined" && document.documentElement && document.documentElement.scrollHeight) || 999999;
     if (window.scrollTo) window.scrollTo({ top: h, behavior: "smooth" });
-    const el = $("chatEnd");
-    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "end" });
   };
   if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(go); else go();
 }
@@ -1259,7 +1257,7 @@ function render() {
       /* 档案分区编辑保存/取消后锚定回该分区（展开状态保持），不跳回顶部 */
       const sec = document.querySelector ? document.querySelector(`.profile-section[data-section="${pendingScroll.section}"]`) : null;
       if (sec && sec.getBoundingClientRect) {
-        const top = Math.max(0, (window.scrollY || 0) + sec.getBoundingClientRect().top - 68);
+        const top = Math.max(0, (window.scrollY || 0) + sec.getBoundingClientRect().top - 84);
         window.scrollTo({ top, behavior: "auto" });
       } else window.scrollTo({ top: beforeY, behavior: "auto" });
     }

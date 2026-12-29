@@ -19,6 +19,7 @@
   --warm-text:#9a4a24; --warm-strong:#c75a2e; --green-text:#0d5c40; --red-text:#8f1d14;
   --grey-tag:#eef1f8; --care-kicker:#cfe0ff; --yellow-lamp:#e8a812;
   --bg-a:#e9edfd; --bg-b:#eef1fc; --bg-c:#f4f1fd;
+  --mask:#e6eaf9; --shadow-toast:0 12px 32px rgba(20,38,77,.28);
   --fs-title:28px; --fs-h2:20px; --fs-h3:15px; --fs-body:15px; --fs-sub:13px; --fs-note:12px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -135,7 +136,7 @@ input,select,textarea{font-family:inherit;font-size:var(--fs-body);color:var(--i
 .quick:hover{transform:translateY(-2px);box-shadow:var(--shadow-s)}
 .quick b{font-size:15px;display:block}.quick small{color:var(--muted);font-size:var(--fs-note);display:block;margin-top:4px}
 .conversation{display:flex;flex-direction:column;gap:12px;padding:4px 0 24px}
-#chatEnd{scroll-margin-bottom:192px}
+#chatEnd{height:20px;scroll-margin-bottom:96px}
 .chatmsg{max-width:82%;padding:12px 16px;border-radius:24px;line-height:1.65;box-shadow:var(--shadow-s);overflow-wrap:anywhere}
 .chatmsg.me{align-self:flex-end;background:linear-gradient(90deg,var(--violet),var(--blue));color:var(--white);border-bottom-right-radius:8px}
 .chatmsg.coco{align-self:flex-start;background:var(--white);color:var(--ink2);border-bottom-left-radius:8px}
@@ -191,7 +192,7 @@ input,select,textarea{font-family:inherit;font-size:var(--fs-body);color:var(--i
 .suggest{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
 .suggest button{min-height:44px;background:var(--white);border:1.5px solid var(--line);border-radius:32px;padding:8px 16px;font-size:var(--fs-sub);color:var(--ink2)}
 .suggest button:hover{border-color:var(--blue);color:var(--blue)}
-.composer{display:flex;align-items:center;gap:8px;position:sticky;bottom:16px;z-index:40;background:rgba(255,255,255,.97);backdrop-filter:blur(14px);border:1px solid var(--white);border-radius:32px;box-shadow:var(--shadow-s);padding:4px 4px 4px 12px}
+.composer{display:flex;align-items:center;gap:8px;position:sticky;bottom:16px;margin-top:16px;z-index:40;background:rgba(255,255,255,.97);backdrop-filter:blur(14px);border:1px solid var(--white);border-radius:32px;box-shadow:var(--shadow-s);padding:4px 4px 4px 12px}
 .composer input{flex:1;min-width:0;border:none;outline:none;background:none;padding:12px 4px}
 .cbtn{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink2)}
 .cbtn:hover{background:var(--hover);color:var(--blue)}
@@ -302,7 +303,7 @@ input[aria-invalid="true"]{border-color:var(--red)}
 @media (max-width:860px){
   .composer{bottom:calc(88px + env(safe-area-inset-bottom))}
   .topbar,.pagehead{top:0}
-  #chatEnd{scroll-margin-bottom:264px}
+  #chatEnd{scroll-margin-bottom:176px}
 }
 .btn.danger-solid{background:var(--red);box-shadow:var(--shadow-s)}
 .confirm-body{color:var(--ink2);line-height:1.65}
@@ -447,7 +448,7 @@ html{scroll-padding-top:148px}
 .card,.flow-card,.profile-section,.chatmsg,.flow-wrap{scroll-margin-top:148px}
 .topbar,.pagehead{
   min-height:56px;padding:8px 4px;margin-bottom:12px;
-  background:var(--bg-b);border-bottom:1px solid var(--line);
+  background:var(--mask);border-bottom:1px solid var(--line);
   backdrop-filter:none;box-shadow:0 1px 0 rgba(255,255,255,.65);
 }
 .topbar{z-index:45}.pagehead{z-index:45}
@@ -536,8 +537,8 @@ textarea{resize:vertical;line-height:1.6}
 .verdict-detail p{font-size:13px;color:var(--ink2);line-height:1.6;padding:0 0 4px}
 
 @media (max-width:860px){
-  html{scroll-padding-top:156px}
-  .card,.flow-card,.profile-section,.chatmsg,.flow-wrap{scroll-margin-top:156px}
+  html{scroll-padding-top:188px}
+  .card,.flow-card,.profile-section,.chatmsg,.flow-wrap{scroll-margin-top:188px}
   .agent-status{top:56px;align-items:stretch;flex-direction:column;gap:6px;padding:8px}
   .agent-status-main{flex:none}
   .agent-chips{max-width:100%;width:100%}
@@ -556,23 +557,24 @@ textarea{resize:vertical;line-height:1.6}
 }
 
 /* ============================================================
-   v4.1 复验修复层
-   粘性栏完全不透明 + 同色遮罩带封死间隙（滚动不露半行）/
-   右侧摘要药名整行 / 档案标签不折行 / toast 下移避状态条
+   v4.2 遮罩抛光层
+   遮罩与页面渐变底同色系（--mask 薰衣草实色，非纯白）/
+   宽度只覆盖内容栏不横跨侧栏右栏 / 顶部遮罩 4px 实色+8px
+   渐变淡出边缘 / 底部遮罩完全不透明封死间隙
    ============================================================ */
-/* 顶栏 / 子页标题栏：实底 + 下方 12px 同色遮罩带封住 margin 间隙 */
-.topbar,.pagehead{background:var(--bg-b);backdrop-filter:none;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -10px rgba(35,64,160,.28)}
-.topbar::after,.pagehead::after{content:"";position:absolute;left:-32px;right:-32px;top:100%;height:12px;background:var(--bg-b);pointer-events:none}
+/* 顶栏 / 子页标题栏：同色系实底 + 下方 12px 遮罩（实色封间隙，边缘淡出） */
+.topbar,.pagehead{background:var(--mask);backdrop-filter:none;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -10px rgba(35,64,160,.28)}
+.topbar::after,.pagehead::after{content:"";position:absolute;left:0;right:0;top:100%;height:12px;background:linear-gradient(180deg,var(--mask) 0,var(--mask) 4px,transparent 12px);pointer-events:none}
 .top-actions{background:var(--white);border-color:var(--line)}
-/* 对话状态条：白实底（原 rgba .97 会透出半行）+ 下方遮罩带 */
+/* 对话状态条：白实底卡片 + 上下 12px 同色系遮罩，靠状态条一侧实色、远端淡出 */
 .agent-status{background:var(--white);backdrop-filter:none;border:1px solid var(--line);box-shadow:0 8px 16px -10px rgba(35,64,160,.3)}
-.agent-status::after{content:"";position:absolute;left:-24px;right:-24px;top:calc(100% + 1px);height:12px;background:var(--bg-b);pointer-events:none}
+.agent-status::after{content:"";position:absolute;left:0;right:0;top:calc(100% + 1px);height:12px;background:linear-gradient(180deg,var(--mask) 0,var(--mask) 4px,transparent 12px);pointer-events:none}
 /* 对话页顶栏下方是状态条：遮罩改挂状态条上方，避免粘住时盖住状态条顶部 */
 .topbar:has(+ .agent-status)::after{display:none}
-.agent-status::before{content:"";position:absolute;left:-24px;right:-24px;bottom:calc(100% + 1px);height:12px;background:var(--bg-b);pointer-events:none}
-/* 底部输入栏：白实底 + 上下同色遮罩带，内容滑入时被完整遮住 */
+.agent-status::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% + 1px);height:12px;background:linear-gradient(0deg,var(--mask) 0,var(--mask) 4px,transparent 12px);pointer-events:none}
+/* 底部输入栏：白实底 + 上下完全不透明同色系遮罩，气泡滑入被整行封住不透字 */
 .composer{background:var(--white);backdrop-filter:none;border:1px solid var(--line);box-shadow:0 -8px 20px -10px rgba(35,64,160,.32)}
-.composer::before{content:"";position:absolute;left:-32px;right:-32px;top:-13px;bottom:-28px;background:var(--bg-b);border-top:1px solid var(--line);z-index:-1;pointer-events:none}
+.composer::before{content:"";position:absolute;left:0;right:0;top:-19px;bottom:-28px;background:var(--mask);border-top:1px solid var(--line);z-index:-1;pointer-events:none}
 /* PC 侧栏：白实底，不透出滚动内容 */
 .sidebar{background:var(--white);backdrop-filter:none;border:1px solid var(--line)}
 /* 右侧摘要长期用药：药名整行不换行，剂量另行小字 */
@@ -584,13 +586,13 @@ textarea{resize:vertical;line-height:1.6}
 .pitem span{white-space:nowrap}
 .kv>span{white-space:nowrap}
 /* toast：下移至顶栏+状态条下方安全区，不遮标题/状态条 */
-.toast{top:calc(140px + env(safe-area-inset-top));bottom:auto;z-index:120}
+.toast{top:calc(148px + env(safe-area-inset-top));bottom:auto;z-index:120;box-shadow:var(--shadow-toast)}
 @media (max-width:860px){
   /* 移动底部导航：白实底 + 四周同色遮罩带封死浮动间隙 */
   .bottomnav{background:var(--white);backdrop-filter:none;border:1px solid var(--line);box-shadow:0 -8px 20px -10px rgba(35,64,160,.32)}
-  .bottomnav::before{content:"";position:absolute;left:-13px;right:-13px;top:-13px;bottom:calc(-13px - env(safe-area-inset-bottom));background:var(--bg-b);border-top:1px solid var(--line);z-index:-1;pointer-events:none}
+  .bottomnav::before{content:"";position:absolute;left:-12px;right:-12px;top:-13px;bottom:calc(-13px - env(safe-area-inset-bottom));background:var(--mask);border-top:1px solid var(--line);z-index:-1;pointer-events:none}
   /* 输入栏遮罩向下延伸到导航区，封住两者之间间隙 */
   .composer::before{bottom:calc(-96px - env(safe-area-inset-bottom))}
-  .toast{top:calc(184px + env(safe-area-inset-top));bottom:auto}
+  .toast{top:calc(192px + env(safe-area-inset-top));bottom:auto}
   .medline{flex-wrap:nowrap}
 }

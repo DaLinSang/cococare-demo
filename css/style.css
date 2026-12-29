@@ -554,3 +554,43 @@ textarea{resize:vertical;line-height:1.6}
   .med-confirm li{grid-template-columns:minmax(0,1fr);row-gap:2px}
   .medline{flex-wrap:wrap}
 }
+
+/* ============================================================
+   v4.1 复验修复层
+   粘性栏完全不透明 + 同色遮罩带封死间隙（滚动不露半行）/
+   右侧摘要药名整行 / 档案标签不折行 / toast 下移避状态条
+   ============================================================ */
+/* 顶栏 / 子页标题栏：实底 + 下方 12px 同色遮罩带封住 margin 间隙 */
+.topbar,.pagehead{background:var(--bg-b);backdrop-filter:none;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -10px rgba(35,64,160,.28)}
+.topbar::after,.pagehead::after{content:"";position:absolute;left:-32px;right:-32px;top:100%;height:12px;background:var(--bg-b);pointer-events:none}
+.top-actions{background:var(--white);border-color:var(--line)}
+/* 对话状态条：白实底（原 rgba .97 会透出半行）+ 下方遮罩带 */
+.agent-status{background:var(--white);backdrop-filter:none;border:1px solid var(--line);box-shadow:0 8px 16px -10px rgba(35,64,160,.3)}
+.agent-status::after{content:"";position:absolute;left:-24px;right:-24px;top:calc(100% + 1px);height:12px;background:var(--bg-b);pointer-events:none}
+/* 对话页顶栏下方是状态条：遮罩改挂状态条上方，避免粘住时盖住状态条顶部 */
+.topbar:has(+ .agent-status)::after{display:none}
+.agent-status::before{content:"";position:absolute;left:-24px;right:-24px;bottom:calc(100% + 1px);height:12px;background:var(--bg-b);pointer-events:none}
+/* 底部输入栏：白实底 + 上下同色遮罩带，内容滑入时被完整遮住 */
+.composer{background:var(--white);backdrop-filter:none;border:1px solid var(--line);box-shadow:0 -8px 20px -10px rgba(35,64,160,.32)}
+.composer::before{content:"";position:absolute;left:-32px;right:-32px;top:-13px;bottom:-28px;background:var(--bg-b);border-top:1px solid var(--line);z-index:-1;pointer-events:none}
+/* PC 侧栏：白实底，不透出滚动内容 */
+.sidebar{background:var(--white);backdrop-filter:none;border:1px solid var(--line)}
+/* 右侧摘要长期用药：药名整行不换行，剂量另行小字 */
+.medlist{gap:8px}
+.medline{display:flex;flex-direction:column;align-items:flex-start;gap:1px;flex-wrap:nowrap;white-space:nowrap;line-height:1.4}
+.medline>span{white-space:nowrap;flex:none}
+.medline small{display:block;white-space:nowrap}
+/* 档案标签列：固定列内不折行 */
+.pitem span{white-space:nowrap}
+.kv>span{white-space:nowrap}
+/* toast：下移至顶栏+状态条下方安全区，不遮标题/状态条 */
+.toast{top:calc(140px + env(safe-area-inset-top));bottom:auto;z-index:120}
+@media (max-width:860px){
+  /* 移动底部导航：白实底 + 四周同色遮罩带封死浮动间隙 */
+  .bottomnav{background:var(--white);backdrop-filter:none;border:1px solid var(--line);box-shadow:0 -8px 20px -10px rgba(35,64,160,.32)}
+  .bottomnav::before{content:"";position:absolute;left:-13px;right:-13px;top:-13px;bottom:calc(-13px - env(safe-area-inset-bottom));background:var(--bg-b);border-top:1px solid var(--line);z-index:-1;pointer-events:none}
+  /* 输入栏遮罩向下延伸到导航区，封住两者之间间隙 */
+  .composer::before{bottom:calc(-96px - env(safe-area-inset-bottom))}
+  .toast{top:calc(184px + env(safe-area-inset-top));bottom:auto}
+  .medline{flex-wrap:nowrap}
+}

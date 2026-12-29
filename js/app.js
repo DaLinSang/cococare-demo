@@ -224,7 +224,12 @@ function toast(msg) {
   let t = $("toast");
   if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
   t.textContent = msg; t.classList.add("show");
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2000);
+  clearTimeout(t._h); clearTimeout(t._rm);
+  t._h = setTimeout(() => {
+    t.classList.remove("show");
+    /* 淡出结束后从 DOM 移除，不留残留节点；期间有新 toast 则取消移除 */
+    t._rm = setTimeout(() => { if (!t.classList.contains("show") && t.remove) t.remove(); }, 240);
+  }, 2000);
 }
 const todayBadge = () => { const d = new Date(); return { m: (d.getMonth() + 1) + "月", d: d.getDate() }; };
 
@@ -965,7 +970,7 @@ function viewHealth() {
     profileSection("meds", "当前长期用药", p.meds.map((m) => DRUGS[m].name).join("、") || "暂无",
       `<ul class="plain-list">${p.meds.map((m) => `<li data-profile-item><b>${DRUGS[m].name}</b><span>${DRUGS[m].dose || "按医嘱"}</span></li>`).join("") || "<li>暂无当前长期用药</li>"}</ul>
        <p class="note">本次待核验处方（${S.rxRows.map((r) => DRUGS[r.drug] ? DRUGS[r.drug].name : r.drug).join("、")}）不在长期用药中，核验后不自动加入。</p>
-       ${S.reminders.slice(0, 3).map((r) => profileItem("提醒 · " + r.drug, r.time + (r.on ? " · 已开启" : " · 已暂停"))).join("")}
+       ${S.reminders.slice(0, 3).map((r) => profileItem("服药提醒", r.drug + " · " + r.time + (r.on ? " · 已开启" : " · 已暂停"))).join("")}
        <div class="section-actions"><button class="mini-btn" data-action="start-med">确认并核验</button></div>`,
       "编辑", "profile-edit-section", 'data-section="meds"'),
     profileSection("habits", "生活习惯", `${per.habits.exercise} · 睡眠${per.habits.sleep}`,
@@ -1250,6 +1255,14 @@ function render() {
     if (pendingScroll.mode === "top") window.scrollTo({ top: 0, behavior: "auto" });
     else if (pendingScroll.mode === "bottom") scrollChatInstant();
     else if (pendingScroll.mode === "restore") window.scrollTo({ top: pendingScroll.y, behavior: "auto" });
+    else if (pendingScroll.mode === "section") {
+      /* 档案分区编辑保存/取消后锚定回该分区（展开状态保持），不跳回顶部 */
+      const sec = document.querySelector ? document.querySelector(`.profile-section[data-section="${pendingScroll.section}"]`) : null;
+      if (sec && sec.getBoundingClientRect) {
+        const top = Math.max(0, (window.scrollY || 0) + sec.getBoundingClientRect().top - 68);
+        window.scrollTo({ top, behavior: "auto" });
+      } else window.scrollTo({ top: beforeY, behavior: "auto" });
+    }
     else window.scrollTo({ top: beforeY, behavior: "auto" });
   }
   pendingScroll = { mode: "preserve", y: 0 };
@@ -1417,7 +1430,7 @@ const ACTIONS = {
   "open-orders": () => navigate("orders"),
   "profile-edit": () => { S.profileEditSection = "basic"; S.profileEditing = true; render(); },
   "profile-edit-section": (el) => { S.profileEditSection = el.dataset.section || "basic"; S.openSections[S.profileEditSection] = true; S.profileEditing = true; render(); },
-  "profile-cancel": () => { S.profileEditing = false; render(); },
+  "profile-cancel": () => { S.profileEditing = false; pendingScroll = { mode: "section", section: S.profileEditSection || "basic" }; render(); },
   "chip": (el) => el.classList.toggle("on"),
   "profile-save": () => {
     const q = {};
@@ -1468,6 +1481,7 @@ const ACTIONS = {
     S.profile.version += 1; S.profileEditing = false; S.openSections[section] = true;
     trace("健康档案", `${PROFILE_EDIT_TITLES[section] || "档案"}保存成功，档案升级 v${S.profile.version}`, "RULE-MEMORY-FOUR-QUESTIONS", `分区=${section}；过敏=${ALLERGY_LABEL[S.profile.allergy]}`, "good");
     if (before !== S.profile.allergy) trace("健康档案", "过敏史变更，既有核验结论需复核", "RULE-DOWNSTREAM-INVALIDATE", "", "warn");
+    pendingScroll = { mode: "section", section };
     render(); toast(`健康档案已保存为 v${S.profile.version}`);
   },
   "open-memory": () => navigate("memory"),
@@ -1551,5 +1565,5 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   render();
 }
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { S, DRUGS, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
+  module.exports = { S, DRUGS, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
 }

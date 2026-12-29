@@ -670,8 +670,6 @@ body{background:
   background:linear-gradient(135deg,var(--violet),var(--blue));
   box-shadow:0 8px 18px -8px rgba(36,86,214,.7);transition:transform .2s,box-shadow .2s;
 }
-.sendbtn::after{content:"";width:17px;height:17px;background:#fff;
-  clip-path:polygon(0 42%,100% 0,58% 100%,42% 58%);transform:rotate(8deg)}
 .sendbtn:hover{transform:scale(1.06)}
 .sendbtn:active{transform:scale(.96)}
 .followups{margin:2px 2px 4px}
@@ -1080,4 +1078,96 @@ html{scroll-padding-top:148px}
   html{scroll-padding-top:148px}
   .flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold,.hello,.compact-hello,.nudge{scroll-margin-top:148px}
   .compact-hello{margin-top:18px}
+}
+
+/* ============================================================
+   v7：对话层级 / 气泡体系 / 可展开摘要 / 精确位高亮 / 输入托盘
+   ============================================================ */
+.conversation{align-items:stretch}
+.chatmsg{
+  width:fit-content;max-width:70%;
+  padding:9px 13px;font-size:14px;line-height:1.55;
+}
+.chatmsg.coco{
+  align-self:flex-start;background:rgba(255,255,255,.97);color:var(--ink2);
+  border:1px solid rgba(201,214,251,.72);border-radius:18px 18px 18px 6px;
+  box-shadow:0 8px 22px -18px rgba(35,64,160,.42);
+}
+.chatmsg.me{
+  align-self:flex-end;color:#fff;
+  background:linear-gradient(135deg,var(--violet),var(--blue));
+  border-radius:18px 18px 6px 18px;
+  box-shadow:0 10px 24px -16px rgba(36,86,214,.72);
+}
+.chatmsg.process{
+  max-width:70%;padding:7px 11px;font-size:13px;line-height:1.45;color:var(--muted);
+  background:rgba(255,255,255,.58);border-color:rgba(201,214,251,.42);box-shadow:none;
+}
+.flow-wrap{align-self:flex-start;width:92%;max-width:92%}
+.flow-wrap>.flow-card,.flow-wrap>.flow-summary,.flow-wrap>.intent-card{width:100%}
+.result-card{
+  border-left:4px solid #0aa08a;
+  box-shadow:0 16px 36px -24px rgba(10,120,105,.52),0 4px 14px -10px rgba(35,64,160,.28);
+}
+.result-summary{border-left:4px solid #0aa08a;background:rgba(255,255,255,.94)}
+.flow-summary-main{
+  appearance:none;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;
+  display:flex;align-items:center;gap:7px;flex:1;min-width:0;min-height:44px;padding:2px 0;
+}
+.flow-summary-copy{display:flex;align-items:center;gap:7px;flex:1;min-width:0;white-space:nowrap;overflow:hidden}
+.flow-summary-copy b{flex:none}
+.flow-summary-copy>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.expand-hint{flex:none;font-size:12px;font-weight:800;color:var(--blue);padding:3px 7px;border-radius:999px;background:var(--blue-l)}
+.flow-summary.parked .expand-hint{color:var(--amber);background:var(--amber-l)}
+.care-result-actions{align-items:center}
+.locate-highlight{animation:locatePulse 2.4s ease both}
+@keyframes locatePulse{
+  0%{box-shadow:0 0 0 0 rgba(36,86,214,0)}
+  16%{box-shadow:0 0 0 4px rgba(36,86,214,.38),0 16px 36px -20px rgba(36,86,214,.62)}
+  52%{box-shadow:0 0 0 3px rgba(36,86,214,.24),0 14px 32px -20px rgba(36,86,214,.5)}
+  100%{box-shadow:0 0 0 0 rgba(36,86,214,0)}
+}
+.profile-section.locate-highlight,.rowline.locate-highlight{border-radius:16px}
+
+/* 下一步 chips 与输入胶囊共用一个干净托盘；不再叠加伪元素遮罩/图标 */
+.composer-wrap{
+  position:sticky;bottom:12px;z-index:40;margin-top:10px;padding:8px;
+  border:1px solid rgba(201,214,251,.78);border-radius:28px;
+  background:rgba(247,249,255,.9);backdrop-filter:blur(18px) saturate(1.45);
+  box-shadow:0 18px 42px -26px rgba(35,64,160,.48);
+}
+.composer-wrap .followups{
+  margin:0 2px 8px;padding:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+}
+.composer-wrap .followups::-webkit-scrollbar{display:none}
+.composer-wrap .followups>span,.composer-wrap .followups .chip-btn{flex:none}
+.composer-wrap .followups .chip-btn{background:rgba(255,255,255,.96)}
+.composer-wrap .composer{
+  position:relative;bottom:auto;margin:0;padding:5px;border-radius:999px;
+  background:rgba(255,255,255,.98);backdrop-filter:none;
+  border:1px solid rgba(36,86,214,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 22px -18px rgba(35,64,160,.42);
+}
+.composer::before{content:none!important;display:none!important}
+.composer:focus-within{
+  transform:none;border-color:rgba(36,86,214,.42);
+  box-shadow:0 0 0 4px rgba(91,140,255,.16),0 10px 26px -18px rgba(35,64,160,.5);
+}
+.sendbtn{box-shadow:0 8px 18px -10px rgba(36,86,214,.78)}
+.sendbtn::after{content:none!important;display:none!important}
+.sendbtn svg{width:20px;height:20px;display:block;flex:none}
+.conversation{padding-bottom:132px}
+@media (max-width:860px){
+  .chatmsg,.chatmsg.process{max-width:82%}
+  .flow-wrap{width:92%;max-width:92%}
+  .composer-wrap{bottom:calc(76px + env(safe-area-inset-bottom));border-radius:24px;padding:7px}
+  .conversation{padding-bottom:156px}
+}
+@media (max-width:420px){
+  .flow-summary{flex-wrap:wrap;border-radius:18px}
+  .flow-summary-main{flex:1 1 100%}
+  .flow-summary .mini-btn,.care-result-actions{margin-left:27px}
+}
+@media (prefers-reduced-motion:reduce){
+  .locate-highlight{animation:none;outline:3px solid rgba(36,86,214,.35);outline-offset:2px}
 }

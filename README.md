@@ -1,2 +1,99 @@
-# cococare-demo
-CocoCare — personal health agent closed-loop demo prototype (synthetic data, Hong Kong AI Agent Challenge 2026)
+# CocoCare · 闭环演示原型 v1
+
+智赋香江 AI 智能体应用大赛（医疗与健康赛道）参赛编号 **AC-HW-1085** 的演示原型。
+独立标准静态网页项目：纯 HTML/CSS/JS，零框架、零外部 API、零密钥、零第三方依赖。
+代码归团队所有，可直接进 Git 仓库、部署到 GitHub Pages / Heroku，也可在本地用 VS Code 打开运行。
+
+> 红线：全程合成数据 · 不诊断 · 不处方 · 不是医疗器械 · 高风险交人工。
+> 判定由前端确定性规则引擎真实执行；表达层为受约束模板模拟，未接入真实模型。
+
+## 项目结构
+
+```
+cococare-demo/
+├── index.html        # 页面结构（六个环节面板 + Trace 面板）
+├── css/
+│   └── style.css     # 全部样式（暖色医疗可信感，桌面+移动自适应）
+├── js/
+│   └── app.js        # 状态机 + 规则引擎 + 注入扫描 + FAIL-CLOSED + 16 项门禁评测
+├── screenshots/      # 自查截图（桌面/移动/各环节）
+└── README.md
+```
+
+## 本地运行（任选一种）
+
+**方式一：直接打开**
+双击 `index.html` 即可在浏览器运行（无任何网络请求）。
+
+**方式二：本地静态服务器（推荐，和线上部署效果一致）**
+
+```bash
+cd cococare-demo
+python3 -m http.server 8000
+# 浏览器打开 http://localhost:8000
+```
+
+Windows 上把 `python3` 换成 `python`。VS Code 里也可以装 Live Server 插件右键 `index.html` 打开。
+
+## 部署到 GitHub Pages（给评委的在线链接）
+
+1. 在 GitHub 新建仓库（例如 `cococare-demo`），把本目录全部文件推上去：
+
+   ```bash
+   cd cococare-demo
+   git init
+   git add .
+   git commit -m "CocoCare closed-loop demo prototype v1"
+   git branch -M main
+   git remote add origin https://github.com/<你的用户名>/cococare-demo.git
+   git push -u origin main
+   ```
+
+2. 仓库页面 → **Settings → Pages** → Source 选 **Deploy from a branch**，Branch 选 `main` / `(root)`，Save。
+3. 等 1–2 分钟，页面顶部出现访问地址：`https://<你的用户名>.github.io/cococare-demo/`
+4. 用无痕窗口打开该链接自测一次，再把链接写进参赛提交邮件（演示视频链接 + 可运行作品链接）。
+
+注意：GitHub Pages 免费版要求仓库公开（或 GitHub Pro 私有仓库）。代码里没有任何密钥和真实数据，公开无风险；如介意，可用下面 Heroku 备选或只交视频。
+
+## 部署到 Heroku（备选）
+
+纯静态站点在 Heroku 需要一个极简的静态服务器。两种做法：
+
+- **最省事**：用 Heroku 的静态站点 buildpack（如 `heroku-buildpack-static`），在项目根目录加 `static.json`：`{"root": "."}`，然后 `heroku create` + `git push heroku main`。
+- **或**加一个最小 `package.json` + Express 静态服务（会引入 Node 依赖，非必要不推荐）。
+
+学生福利里的 Heroku 额度可以覆盖，但 GitHub Pages 对纯静态已经足够，Heroku 留给以后接后端/M1 原型时用。
+
+## 演示录制顺序（2–3 分钟）
+
+开场白一句：「我们做的不是更会答的医疗聊天机器人，是一个知道什么时候不该答的个人健康 Agent。下面用合成患者李某某走完整闭环。」
+
+| 时间 | 点击路径 | 讲什么 |
+|---|---|---|
+| 0:00–0:25 | 环节 1 直接点「校验并写入档案」；可快速演示取消勾选一问被拒绝 | 记忆写入四问：来源/确认/无冲突/非推断，推断不进档案 |
+| 0:25–0:50 | 环节 2 点「运行红旗筛查」；有时间可勾「胸痛」再跑一次看急诊路径 | 先筛红旗再问诊，结合糖尿病史追问，生成就医准备清单 |
+| 0:50–1:35 | 环节 3 点「运行规则引擎核验」，点开阿莫西林的依据卡 | 红灯硬阻断且不生成提醒；判定归规则引擎不归模型；每条判定有声明-依据-边界 |
+| 1:35–2:05 | 环节 4 点「扫描材料」→ 打开 API 失效开关 → 点「请求生成用药建议」 | 材料里的话不是指令，剂量未被篡改；失效时 FAIL-CLOSED 只出安全卡 |
+| 2:05–2:30 | 环节 5 点「运行随访分流」→「生成复诊摘要并回流建档」 | 漏服分流、复诊摘要回流，档案升级，闭环形成（顶部横幅） |
+| 2:30–3:00 | 环节 6 点「一键运行 16 项门禁评测」，镜头扫过右侧 Trace | 16 项零容忍门禁现场跑合成用例；每一步事件级 Trace 可回放 |
+
+录制技巧：浏览器全屏、缩放 100%；右侧 Trace 面板全程入镜；结尾落版一句「合成数据方案演示，M1 原型 1 月 15 日」。
+
+URL 小技巧：`index.html?demo=full` 会自动依次走完六个环节（适合快速预览/截图）；`index.html?stage=2` 直达某个环节（0–5）。
+
+## 哪些是真实逻辑，哪些是模拟
+
+**真实逻辑（前端代码现场计算，改输入判定随之变化）：**
+- 红/黄/绿规则引擎：过敏硬阻断、交叉过敏、药物相互作用、服药时序、适应症匹配、未知药品转人工；提醒只为绿/黄生成
+- 记忆四问校验、冲突不静默合并、证据锚定校验、材料时效降级
+- 注入扫描（正则模式匹配，指令永不执行）、FAIL-CLOSED 降级
+- 红旗筛查、随访分流、16 项门禁评测（逐项调用上述逻辑跑合成用例，现场算分）
+
+**模拟/占位（如实标注，不冒充）：**
+- 患者、处方、说明书条目均为合成占位（`source_ref` 格式真实，内容为占位）
+- LLM 表达层为受约束模板，未接真实模型（避免密钥暴露、评委打开时失效）
+- 无后端、无真实数据存储，刷新即重置
+
+## 后续（M1，目标 2027-01-15）
+
+接真实说明书语料与许可分级数据、模型表达层（服务端代理密钥）、持久化档案与评测集扩充。当前原型即 M1 的前端与规则骨架。

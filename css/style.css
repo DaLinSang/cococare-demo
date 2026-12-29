@@ -1171,3 +1171,31 @@ html{scroll-padding-top:148px}
 @media (prefers-reduced-motion:reduce){
   .locate-highlight{animation:none;outline:3px solid rgba(36,86,214,.35);outline-offset:2px}
 }
+
+
+/* ============================================================
+   v7.1 验收修复层 A/F：
+   吸顶遮罩与滚动偏移由 JS 实测写入 CSS 变量（移动端状态条两行
+   更高，遮罩/偏移随之变高）；收起一行条缩窄到 70% 靠左。
+   ============================================================ */
+:root{--sticky-mask-h:124px;--sticky-offset:140px}
+html{scroll-padding-top:var(--sticky-offset)}
+.flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold,.hello,.compact-hello,.nudge,.care-hero,.profile-hero{scroll-margin-top:var(--sticky-offset)}
+.maincol::before{
+  height:var(--sticky-mask-h);margin-bottom:calc(-1 * var(--sticky-mask-h));
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 18px),rgba(0,0,0,.45) calc(100% - 9px),transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 18px),rgba(0,0,0,.45) calc(100% - 9px),transparent 100%);
+}
+.maincol:not(:has(.agent-status))::before{
+  height:var(--sticky-mask-h);margin-bottom:calc(-1 * var(--sticky-mask-h));
+}
+.flow-wrap.collapsed-wrap{width:70%;max-width:70%;align-self:flex-start}
+.flow-wrap.collapsed-wrap>.flow-summary{width:100%;max-width:100%}
+.intent-body{margin:4px 0 0;font-size:13px;line-height:1.6;color:var(--ink2)}
+.rail-version{white-space:nowrap}
+@media (max-width:860px){
+  html{scroll-padding-top:var(--sticky-offset)}
+  .flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold,.hello,.compact-hello,.nudge,.care-hero,.profile-hero{scroll-margin-top:var(--sticky-offset)}
+  .maincol::before{margin-left:-12px;margin-right:-12px}
+  .flow-wrap.collapsed-wrap{width:70%;max-width:70%}
+}

@@ -1247,3 +1247,70 @@ html{scroll-padding-top:var(--sticky-offset)}
 @media (max-width:860px){
   .care-result-card{scroll-margin-bottom:196px}
 }
+
+/* ============================================================
+   v7.3 结构性修复：吸顶状态条两行布局
+   根源：摘要与四个快捷按钮同行抢宽，摘要尾字被按钮压住，
+   「正在办」徽标出现时按钮文字也被挤压；按钮区右缘渐隐遮罩
+   还会让末尾按钮看起来被盖住。
+   结构：状态条改单列网格两行——第一行只放状态摘要（整行宽，
+   可换行、永不截断），第二行只放四个快捷入口（整行宽横排，
+   不够宽时横滑）。两行各占一格，物理上不可能重叠或互挤。
+   吸顶高度由 JS 实测（top + 两行实高）写入 --sticky-mask-h /
+   --sticky-offset，遮罩与定位偏移随摘要换行自动增高。
+   ============================================================ */
+:root{--sticky-mask-h:176px;--sticky-offset:192px}
+.agent-status{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;
+  align-items:stretch;gap:8px;
+  min-width:0;padding:10px 12px;border-radius:24px;
+}
+.agent-status-row{min-width:0;width:100%}
+/* 第一行：状态摘要独占整行 */
+.agent-status-summary-row{
+  display:flex;align-items:center;gap:10px;
+  flex:none;min-width:0;
+}
+.agent-status-main{flex:none;width:100%}
+.agent-status-main .mascot{width:32px;height:32px;flex:none}
+.agent-status-copy{flex:1 1 auto;min-width:0}
+.agent-status-main b{
+  display:block;font-size:13px;line-height:1.35;
+  white-space:normal;overflow:visible;text-overflow:clip;
+}
+.agent-status-main span{
+  display:block;font-size:12px;line-height:1.45;color:var(--muted);
+  white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:anywhere;
+}
+/* 第二行：四个快捷入口独占整行横排，不够宽横滑，无渐隐遮罩 */
+.agent-status-actions-row,.agent-chips{
+  display:flex;flex-wrap:nowrap;align-items:center;gap:8px;
+  flex:none;width:100%;max-width:100%;min-width:0;
+  overflow-x:auto;overflow-y:hidden;
+  padding:2px;scroll-padding-inline:2px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  mask-image:none;-webkit-mask-image:none;
+}
+.agent-chips::-webkit-scrollbar{display:none}
+.agent-chips .chip-btn{
+  flex:0 0 auto;width:max-content;min-width:max-content;
+  min-height:38px;padding:6px 12px;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.agent-chips .chip-ico,.agent-chips .chip-label,.agent-chips .chip-badge{
+  flex:none;white-space:nowrap;
+}
+/* toast 落在实测吸顶区下方，不压状态条 */
+.toast{top:calc(var(--sticky-offset) + 8px + env(safe-area-inset-top))}
+/* 移动端同样两行紧凑版：摘要照常整行显示（不再隐藏），按钮行横滑 */
+@media (max-width:860px){
+  :root{--sticky-mask-h:188px;--sticky-offset:204px}
+  .agent-status{gap:6px;padding:8px 10px;border-radius:20px}
+  .agent-status-summary-row{gap:8px}
+  .agent-status-main .mascot{width:28px;height:28px}
+  .agent-status-main b{font-size:13px}
+  .agent-status-main span{display:block;font-size:12px;line-height:1.45}
+  .agent-chips .chip-btn{min-height:36px;padding:6px 10px}
+  .toast{top:calc(var(--sticky-offset) + 8px + env(safe-area-inset-top))}
+}

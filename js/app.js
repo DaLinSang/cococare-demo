@@ -661,7 +661,8 @@ function stickyBarMeasure() {
         if (!Number.isNaN(parsed)) top = parsed;
       }
       /* 用吸顶后的位置（CSS top + 实测高度），不用未吸顶时的页面位置；
-         移动端状态条是两行，实测高度明显大于桌面，不能再写死 124。 */
+         状态条固定两行（摘要行 + 快捷入口行），摘要换行时高度继续变，
+         只能实测，不能写死旧单行高度。 */
       const stuckBottom = top !== null && height ? top + height : (rect ? rect.bottom : 0);
       bottom = Math.max(bottom, stuckBottom || 0);
     });
@@ -669,9 +670,10 @@ function stickyBarMeasure() {
   return { bottom, hasStatus };
 }
 function stickyBottom() {
-  if (typeof document === "undefined" || !document.querySelector) return 124;
+  /* 无 DOM 时按两行状态条的保守高度兜底，避免定位目标钻进吸顶区。 */
+  if (typeof document === "undefined" || !document.querySelector) return 176;
   const measured = stickyBarMeasure();
-  const minimum = measured.hasStatus ? 124 : 84;
+  const minimum = measured.hasStatus ? 176 : 84;
   return Math.ceil(Math.max(minimum, measured.bottom + 6));
 }
 /* 自动定位统一标准：目标顶部落在实测吸顶区底边 + 16px 处，完整露出 */
@@ -700,6 +702,10 @@ function bindStickyScrollFix() {
   if (stickyScrollBound || typeof window === "undefined" || !window.addEventListener) return;
   stickyScrollBound = true;
   window.addEventListener("resize", () => syncStickyGeometry(), { passive: true });
+  /* 字体加载后摘要可能多换一行，吸顶高度随之变化，加载完再实测一次 */
+  if (typeof document !== "undefined" && document.fonts && document.fonts.ready && document.fonts.ready.then) {
+    document.fonts.ready.then(() => syncStickyGeometry()).catch(() => {});
+  }
   window.addEventListener("scroll", () => {
     if (Date.now() < suppressStickyFixUntil || S.overlay) return;
     if (stickyFixTimer) clearTimeout(stickyFixTimer);
@@ -1167,8 +1173,8 @@ function viewChat() {
   const statusSummary = `体温 38.4°C · 18:00 二甲双胍 · ${appointmentStatusText()}`;
   return `${topbar()}
   <section class="agent-status" aria-label="Coco 今天陪您看健康，快捷入口">
-    <div class="agent-status-main">${mascot()}<div class="agent-status-copy"><b>Coco 陪您看健康</b><span title="${esc(statusSummary)}" aria-label="${esc(statusSummary)}">${esc(statusSummary)}</span></div></div>
-    <div class="agent-chips" aria-label="快捷开始，可横向滑动">
+    <div class="agent-status-row agent-status-summary-row agent-status-main">${mascot()}<div class="agent-status-copy"><b>Coco 陪您看健康</b><span title="${esc(statusSummary)}" aria-label="${esc(statusSummary)}">${esc(statusSummary)}</span></div></div>
+    <div class="agent-status-row agent-status-actions-row agent-chips" aria-label="快捷开始，可横向滑动">
       ${[["report","start-report","解读报告","report"],["previsit","start-previsit","问症状","heart"],["med","start-med","确认用药","pill"]].map(([k,act,label,ic]) => {
         const st = S.activeFlow === k && flowIncomplete(k) ? "active" : S.parkedFlows.includes(k) ? "parked" : "";
         const badge = st === "active" ? `<i class="chip-badge" aria-label="正在办">● 正在办</i>` : st === "parked" ? `<i class="chip-badge parked" aria-label="未完成">◐ 未完成</i>` : "";
@@ -2102,6 +2108,8 @@ function render() {
   else main = { chat: viewChat, health: viewHealth, care: viewCare, me: viewMe }[S.tab]();
   app.innerHTML = shell(main);
   syncStickyGeometry(); bindStickyScrollFix();
+  /* 两行状态条的最终高度要等浏览器完成布局（滚动条/字体）才准，下一帧再实测 */
+  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => syncStickyGeometry());
   bindDiaryValidation();
   const input = $("chatInput");
   if (input) input.addEventListener("keydown", (e) => { if (e.key === "Enter") chatSend(input.value); });

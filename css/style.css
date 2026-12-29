@@ -916,3 +916,86 @@ html{scroll-padding-top:152px}
   html{scroll-padding-top:152px}
   .flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold{scroll-margin-top:152px}
 }
+
+/* ============================================================
+   v6 全面审计层：下拉菜单 / 意图卡 / 手风琴 / 轻量横幅 /
+   问候卡整合 / 图标识别色 / 对比度
+   ============================================================ */
+/* 图标识别色：不同功能不同造型配色 */
+.ico.pink{background:linear-gradient(135deg,#ffd3e4,#ff8fb8)}
+.ico.amber{background:linear-gradient(135deg,#ffe3b3,#ffb84d)}
+.ico.grey{background:linear-gradient(135deg,#e6e9f4,#c3cadf)}
+.ico svg{color:#fff}
+.chip-ico{display:inline-flex;flex:none}
+.chip-ico svg{width:16px;height:16px}
+.flow-report .chip-ico{color:#7c5cf6}.flow-previsit .chip-ico{color:#0aa08a}
+.flow-med .chip-ico{color:#d97706}.flow-care .chip-ico{color:#2456d6}
+.agent-chips .chip-btn.active .chip-ico{color:#fff}
+/* 问候卡：形象+日期整合右侧，不重叠 */
+.compact-hello{display:flex;align-items:center;gap:16px}
+.compact-hello .hello-copy{flex:1;min-width:0}
+.compact-hello .hello-side{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
+.compact-hello .hello-side .mascot{position:static;width:56px;height:56px}
+.compact-hello .datebadge{position:static;display:inline-flex;align-items:center;gap:6px;min-width:0;padding:3px 10px;border-radius:999px;background:var(--blue-l);box-shadow:none}
+.compact-hello .datebadge .m{background:none;color:var(--blue-d);font-size:12px;font-weight:700;padding:0}
+.compact-hello .datebadge .d{font-size:13px;font-weight:800;color:var(--ink);padding:0}
+.compact-hello::before{display:none}
+/* 下一步 chips 与输入胶囊一体化，不悬空 */
+.composer-wrap{position:sticky;bottom:12px;z-index:40;margin-top:8px}
+.composer-wrap .composer{position:relative;bottom:auto;margin-top:0}
+.composer-wrap .followups{margin:0 8px 8px;justify-content:flex-start}
+.followups>span{color:var(--ink2)}
+/* 加号/附件下拉菜单（微信式） */
+.drop-scrim{position:fixed;inset:0;z-index:90;background:transparent}
+.dropdown{position:absolute;top:64px;right:16px;width:216px;background:rgba(255,255,255,.97);backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 44px -12px rgba(20,38,77,.35);padding:6px;animation:dropIn .16s ease;transform-origin:top right}
+.dropdown::before{content:"";position:absolute;top:-6px;right:22px;width:12px;height:12px;background:inherit;border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg)}
+.dropdown-attach{top:auto;bottom:96px;right:16px;transform-origin:bottom right}
+.dropdown-attach::before{top:auto;bottom:-6px;transform:rotate(225deg)}
+@keyframes dropIn{from{opacity:0;transform:scale(.94) translateY(-4px)}to{opacity:1;transform:none}}
+.drop-list{display:flex;flex-direction:column}
+.drop-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:6px 10px;border-radius:12px;text-align:left;font-size:14px;font-weight:600;color:var(--ink)}
+.drop-list button:hover{background:var(--blue-l)}
+.drop-list button+button{border-top:1px solid var(--border-soft)}
+.drop-ico{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.drop-ico svg{width:18px;height:18px}
+.drop-ico.blue{background:linear-gradient(135deg,#5b8cff,#2456d6)}
+.drop-ico.violet{background:linear-gradient(135deg,#a78bfa,#7c5cf6)}
+.drop-ico.teal{background:linear-gradient(135deg,#2dd4bf,#0aa08a)}
+.drop-ico.amber{background:linear-gradient(135deg,#ffb84d,#f59e0b)}
+.drop-ico.pink{background:linear-gradient(135deg,#ff8fb8,#ec4899)}
+/* 意图操作卡 */
+.intent-card{background:var(--white);border:1.5px solid var(--border-blue);border-radius:20px;padding:12px 14px;box-shadow:var(--shadow-s)}
+.intent-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+/* 查看填写 */
+.filled-list .kv{padding:8px 0}
+/* 系统消息未读点 */
+.notice{cursor:pointer}
+.notice.unread{border-color:var(--border-blue);background:var(--surface-blue)}
+.notice-dot{width:9px;height:9px;border-radius:50%;background:var(--red);flex:none;align-self:center}
+/* 就医服务轻量横幅：浅底深字，对比度达标 */
+.care-hero{display:flex;align-items:center;gap:16px;background:linear-gradient(135deg,#eef3ff,#e9fbf5);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow-s);padding:16px 20px;min-height:0}
+.care-hero-copy{flex:1;min-width:0}
+.care-hero .flow-kicker{background:var(--blue-l);color:var(--blue-d)}
+.care-hero h2{font-size:20px;color:var(--ink)}
+.care-hero p{color:var(--ink2);opacity:1;font-size:13px}
+.care-hero .mascot{position:static;width:64px;height:64px;flex:none}
+/* 手风琴：表单展开在条目正下方 */
+.accordion-panel{padding:4px 0 12px;animation:fadeUp .2s ease}
+.accordion-panel .care-panel{margin:0;border:1.5px solid var(--border-blue);box-shadow:none}
+.listrow.open b{color:var(--blue-d)}
+/* 子页标题区清理：无大色块，标题深色可读 */
+.pagehead{background:transparent}
+.pagehead h2{color:var(--ink)}
+/* 全站低对比标签修正 */
+.tag{color:var(--blue-d)}
+.tag.teal{color:#067a66}.tag.warm{color:#9a4a12}.tag.grey{color:var(--ink2)}
+.tag.green{color:#067a3d}.tag.red{color:#b42318}.tag.amber{color:#92400e}
+.flow-kicker{color:var(--blue-d)}
+.note,.listrow small,.menu-list small{color:var(--ink2)}
+@media (max-width:860px){
+  .dropdown{top:56px;right:10px}
+  .dropdown-attach{bottom:calc(150px + env(safe-area-inset-bottom));right:10px}
+  .composer-wrap{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .compact-hello .hello-side .mascot{width:48px;height:48px}
+  .care-hero .mascot{width:52px;height:52px}
+}

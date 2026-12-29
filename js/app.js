@@ -432,7 +432,7 @@ function activeAppointments() {
 function latestAppointment() { return activeAppointments()[0] || null; }
 function appointmentExtraText() {
   const n = activeAppointments().length;
-  return n > 1 ? ` · 另有 ${n - 1} 条` : "";
+  return n > 1 ? ` · 另有 ${n - 1} 条就诊安排` : "";
 }
 function appointmentStatusText() {
   const a = latestAppointment();
@@ -527,10 +527,19 @@ function requestCare(kind) {
   /* 就医安排对话内直接办，不跳页；未完成流程自动暂存 */
   requestFlow("care", { careKind: kind || "booking" });
 }
+function retireCareFlowCard() {
+  /* 旧预约流程卡先快照再替换状态，旧卡内容不被新预约覆盖 */
+  if (S.careFlow && S.careFlow.done) {
+    snapshotFlow("care");
+    delete S.flowMsg.care;
+    if (S.activeFlow === "care") S.activeFlow = null;
+  }
+}
 function beginCareChat(kind) {
   const k = kind === "doctor" ? "doctor" : kind === "followup" ? "followup" : "booking";
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
   if (!S.careFlow || S.careFlow.kind !== k || S.careFlow.done) {
+    retireCareFlowCard();
     S.careFlow = { kind: k, step: k === "followup" ? "confirm" : "dept", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", done: false, bookingId: null, origin: "chat" };
   } else S.careFlow.origin = "chat";
   pushFlow("care-flow");
@@ -592,6 +601,12 @@ function pushFlow(msgKind) {
   return pushMsg("coco", "", msgKind);
 }
 
+function pushMsgAfterFlow(kind, who, html) {
+  const m = { id: ++msgSeq, who, html: html || "", kind: "text" };
+  const idx = S.messages.findIndex((x) => x.id === S.flowMsg[kind]);
+  if (idx >= 0) S.messages.splice(idx + 1, 0, m); else S.messages.push(m);
+  return m;
+}
 function pushMsgBeforeFlow(kind, html) {
   const m = { id: ++msgSeq, who: "me", html: html || "", kind: "text" };
   const idx = S.messages.findIndex((x) => x.id === S.flowMsg[kind]);
@@ -680,7 +695,7 @@ function overlayHTML() {
   if (S.overlay === "notifications") {
     title = "系统消息";
     body = S.notifications.length
-      ? S.notifications.map((n, i) => `<article class="notice ${n.read ? "read" : "unread"}" data-action="notice-read" data-i="${i}" role="button" tabindex="0" aria-label="${n.read ? "已读" : "未读"}消息：${esc(n.title)}"><div><span class="tag ${n.read ? "grey" : ""}">${esc(n.kind)}</span><time>${esc(n.time)}</time>${n.read ? "" : `<i class="notice-dot" aria-hidden="true"></i>`}</div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></article>`).join("")
+      ? S.notifications.map((n, i) => `<article class="notice ${n.read ? "read" : "unread"}" data-action="notice-read" data-i="${i}" role="button" tabindex="0" aria-label="${n.read ? "已读" : "未读"}消息：${esc(n.title)}"><div><span class="tag ${n.read ? "grey" : ""}">${esc(n.kind)}</span><time>${esc(n.time)}</time>${n.read ? "" : `<i class="notice-dot" aria-hidden="true"></i>`}</div><h3>${esc(n.title)}</h3><p>${esc(n.id === "N3" ? `档案当前为 v${S.profile.version}，后续判断引用这一版。` : n.body)}</p></article>`).join("")
         + (S.notifications.some((n) => !n.read)
           ? `<button class="btn ghost block" data-action="mark-read">全部标为已读</button>`
           : `<p class="note sheet-note">全部消息已读。</p>`)
@@ -708,6 +723,15 @@ function overlayHTML() {
   } else if (S.overlay === "trace" || S.overlay === "records") {
     title = S.overlay === "records" ? S.recordTitle : "安全记录";
     body = `<p class="note sheet-note">默认只看分组摘要，点开一组才看每一步。关闭后回到刚才的位置。</p><div class="drawer-trace">${groupedTraceHTML(S.overlay === "records" ? S.recordFilter : null)}</div>`;
+  } else if (S.overlay === "filled-booking" && S.filledBooking) {
+    const b = S.filledBooking;
+    title = "就医安排 · 您填写的内容";
+    body = `<div class="filled-list">
+      <div class="kv"><span>科室</span><b>${esc(b.dept)} · ${esc(b.doctor)}</b></div>
+      <div class="kv"><span>时间</span><b>${esc(b.time)}</b></div>
+      <div class="kv"><span>就诊人</span><b>${esc(S.user.name)}（合成患者）</b></div>
+      <div class="kv"><span>结果</span><b>${b.status === "已取消" ? "预约已取消" : "预约成功（演示）"}</b></div></div>
+      <div class="flow-actions"><button class="btn" data-action="close-overlay">知道了</button></div>`;
   } else if (S.overlay === "filled" && S.filledKind) {
     title = FLOW_META[S.filledKind].label + " · 您填写的内容";
     body = `<div class="filled-list">${filledSummaryHTML(S.filledKind)}</div>
@@ -840,7 +864,7 @@ function careResultHTML(m) {
   const cancelled = b.status === "已取消";
   return `<section class="flow-summary care-result" data-booking="${esc(b.id || "")}">
     <span class="flow-summary-main"><i aria-hidden="true">${cancelled ? "×" : "✓"}</i><b>${cancelled ? "预约已取消" : "预约成功"}</b><span>${esc(b.dept || "")} · ${esc(b.doctor || "")} · ${esc(b.time || "")}</span></span>
-    ${cancelled ? "" : `<span class="care-result-actions"><button class="mini-btn" data-action="open-prep">就医准备</button><button class="mini-btn danger" data-action="care-cancel-booking" data-id="${esc(b.id || "")}">取消预约</button></span>`}
+    <span class="care-result-actions"><button class="mini-btn" data-action="open-prep">就医准备</button><button class="mini-btn" data-action="open-filled-booking" data-id="${esc(b.id || "")}">查看填写</button>${cancelled ? "" : `<button class="mini-btn danger" data-action="care-cancel-booking" data-id="${esc(b.id || "")}">取消预约</button>`}</span>
   </section>`;
 }
 function flowHead(kicker, title, stepText) {
@@ -943,7 +967,7 @@ function archiveReport() {
   setFollowups([{ label: "血糖高吗", action: "chat-ask", q: "血糖高吗" }, { label: "看健康档案", action: "tab-health" }, { label: "就医准备", action: "open-prep" }]);
   const archivedMsg = S.messages.find((m) => m.id === S.flowMsg.report);
   if (archivedMsg && archivedMsg.snapshot) archivedMsg.snapshot = flowSummaryText("report");
-  pushMsg("coco", `已归档。之后您问这份报告的任何指标，我都会引用同一份报告回答，并标明依据。`);
+  pushMsgAfterFlow("report", "coco", `已归档。之后您问这份报告的任何指标，我都会引用同一份报告回答，并标明依据。`);
   render(); /* 点卡片归档：停留在原卡位置 */
 }
 function reportAnswer(q) {
@@ -1128,6 +1152,7 @@ function openCarePage(kind) {
   S.tab = "care"; S.view = null; S.stack = []; S.overlay = null; S.profileEditing = false;
   const k = kind === "doctor" ? "doctor" : kind === "followup" ? "followup" : "booking";
   if (!S.careFlow || S.careFlow.kind !== k || S.careFlow.done) {
+    retireCareFlowCard();
     S.careFlow = { kind: k, step: k === "followup" ? "confirm" : "dept", dept: "呼吸内科", doctor: "普通门诊", time: "明天 09:30", done: false, bookingId: null, origin: "page" };
   } else S.careFlow.origin = "page";
   pendingScroll = { mode: "top", y: 0 };
@@ -1185,10 +1210,15 @@ function confirmCareBooking() {
   if (!S.visitEvents.some((v) => v.id === "V-" + id)) S.visitEvents.unshift({ id: "V-" + id, date: "2026-12-30", dept: dept + "（合成）", status: "待就诊", meds: "待医生确认" });
   addMatter(dept + "门诊", when, "待就诊");
   collapseCompletedFlows("care");
-  if (f.origin !== "chat") {
-    const m = pushMsg("coco", "", "care-result");
-    m.booking = { id, dept, doctor: f.doctor, time: when, status: "待就诊" };
+  /* 每次预约生成独立结果卡按时序追加；对话内办理时流程卡转为结果卡，不与旧卡共用状态 */
+  if (f.origin === "chat") {
+    const idx = S.messages.findIndex((x) => x.id === S.flowMsg.care);
+    if (idx >= 0) S.messages.splice(idx, 1);
+    delete S.flowMsg.care;
+    if (S.activeFlow === "care") S.activeFlow = null;
   }
+  const m = pushMsg("coco", "", "care-result");
+  m.booking = { id, dept, doctor: f.doctor, time: when, status: "待就诊", kind: f.kind };
   pushNotification("就医安排", "预约成功", `${dept} · ${when}，演示预约未对接真实医院。`);
   setFollowups([{ label: "就医准备", action: "open-prep" }, { label: "看健康档案", action: "tab-health" }]);
   trace("就医服务", f.origin === "chat" ? "对话内预约成功，同步就医服务" : "页面内预约成功，结果同步对话", "DEMO-BOOKING", `${dept} · ${when}`, "good");
@@ -1711,6 +1741,11 @@ const ACTIONS = {
   "open-notifications": () => { S.returnScrollY = (typeof window !== "undefined" && window.scrollY) || 0; S.overlay = "notifications"; render(); },
   "notice-read": (el) => { const n = S.notifications[Number(el.dataset.i)]; if (n && !n.read) { n.read = true; trace("系统消息", "消息已读，角标减少", "NOTICE-READ", n.title); } render(); },
   "open-filled": (el) => { S.filledKind = el.dataset.kind; S.returnScrollY = (typeof window !== "undefined" && window.scrollY) || 0; S.overlay = "filled"; render(); },
+  "open-filled-booking": (el) => {
+    const m = S.messages.find((x) => x.kind === "care-result" && x.booking && x.booking.id === el.dataset.id);
+    if (!m) return;
+    S.filledBooking = m.booking; S.returnScrollY = (typeof window !== "undefined" && window.scrollY) || 0; S.overlay = "filled-booking"; render();
+  },
   "intent-run": (el) => {
     const m = S.messages.find((x) => x.id === Number(el.dataset.msg));
     if (m && m.intent) m.intent.done = true;
@@ -1760,11 +1795,7 @@ const ACTIONS = {
       seedChat(); pendingScroll = { mode: "top", y: 0 };
       trace("对话", "新建对话，清空当前上下文", "CHAT-NEW"); render(); toast("已新建对话");
     };
-    if (S.messages.length > 1 || S.flow || S.reportFlow || S.medFlow || S.careFlow || S.reportContext) {
-      askConfirm("新建对话", "当前对话会被清空，健康档案和已归档报告不受影响。", "确认新建对话", doNew);
-      return;
-    }
-    doNew();
+    askConfirm("新建对话", "当前对话上下文会被清空，健康档案和已归档报告不受影响。", "确认新建对话", doNew);
   },
   "add-upload-report": () => startReport(),
   "add-medication": () => startMed("添加长期用药"),
@@ -2008,5 +2039,5 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   render();
 }
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { S, DRUGS, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, collapseFlow, collapseCompletedFlows, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
+  module.exports = { S, DRUGS, pushMsg, pushMsgAfterFlow, appointmentExtraText, retireCareFlowCard, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, collapseFlow, collapseCompletedFlows, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
 }

@@ -999,3 +999,74 @@ html{scroll-padding-top:152px}
   .compact-hello .hello-side .mascot{width:48px;height:48px}
   .care-hero .mascot{width:52px;height:52px}
 }
+
+/* ============================================================
+   v6.1 验收修复层 B/D/E/I：
+   加号下拉对齐加号 / 下一步 chips 与输入胶囊一体化 /
+   问候卡不被吸顶遮罩遮挡 / 填写弹窗标签数值拉开
+   ============================================================ */
+/* B：下拉右边缘与加号按钮右边缘对齐，箭头指向加号中心。
+   平板（无右栏）：shell 居中 max-1440，内边距 24，顶栏/胶囊各 4 */
+.dropdown{top:82px;right:calc(max((100vw - 1440px) / 2, 0px) + 32px)}
+.dropdown::before{right:14px}
+.dropdown-attach{top:auto;bottom:116px;right:calc(max((100vw - 1440px) / 2, 0px) + 78px)}
+.dropdown-attach::before{right:14px}
+@media (min-width:1181px){
+  /* 桌面：shell max-1600，内边距 28 + 右栏 340 + 间距 28 */
+  .dropdown{top:86px;right:calc(max((100vw - 1600px) / 2, 0px) + 404px)}
+  .dropdown-attach{right:calc(max((100vw - 1600px) / 2, 0px) + 450px)}
+}
+@media (max-width:860px){
+  /* 移动：shell 内边距 12，顶栏/胶囊各 4，加号右边缘距视口 20 */
+  .dropdown{top:66px;right:20px}
+  .dropdown-attach{bottom:calc(180px + env(safe-area-inset-bottom));right:66px}
+}
+/* D：下一步 chips 与输入胶囊一体化固定底部安全区，不重叠不裁切 */
+.composer-wrap{
+  position:sticky;bottom:12px;z-index:40;margin-top:8px;
+  padding:10px 0 0;border-radius:28px 28px 0 0;
+  background:linear-gradient(180deg,rgba(238,241,252,0) 0,rgba(238,241,252,.92) 16px,rgba(238,241,252,.97) 100%);
+  backdrop-filter:blur(12px) saturate(1.4);
+}
+.composer-wrap .followups{
+  margin:0 8px 8px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;padding:2px;
+}
+.composer-wrap .followups::-webkit-scrollbar{display:none}
+.composer-wrap .followups>span,.composer-wrap .followups .chip-btn{flex:none}
+.composer-wrap .followups .chip-btn{background:rgba(255,255,255,.96)}
+.composer-wrap .composer{position:relative;bottom:auto;margin-top:0}
+/* 输入胶囊遮罩只封胶囊下方，不再向上压住 chips 区 */
+.composer-wrap .composer::before{top:-8px}
+.conversation{padding-bottom:124px}
+#chatEnd{scroll-margin-bottom:168px}
+@media (max-width:860px){
+  .composer-wrap{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .conversation{padding-bottom:148px}
+  #chatEnd{scroll-margin-bottom:196px}
+}
+/* E：吸顶遮罩高度对齐顶栏+状态条，问候卡标题完整露出；
+   滚动时内容滑入遮罩被干净遮住，下缘 16px 淡出 */
+.maincol::before{height:124px;margin-bottom:-124px;
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 16px),rgba(0,0,0,.5) calc(100% - 8px),transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 16px),rgba(0,0,0,.5) calc(100% - 8px),transparent 100%)}
+.maincol:not(:has(.agent-status))::before{height:84px;margin-bottom:-84px}
+.compact-hello{margin-top:2px}
+html{scroll-padding-top:132px}
+.flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold{scroll-margin-top:132px}
+@media (max-width:860px){
+  .maincol::before{margin:0 -12px -124px}
+  .maincol:not(:has(.agent-status))::before{margin-bottom:-84px}
+  html{scroll-padding-top:132px}
+  .flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold{scroll-margin-top:132px}
+}
+/* I：填写弹窗指标标签与数值拉开、两列对齐 */
+.filled-list .kv{
+  grid-template-columns:136px minmax(0,1fr);column-gap:28px;
+  padding:10px 0;align-items:baseline;
+}
+.filled-list .kv>span{white-space:normal;line-height:1.5}
+.filled-list .kv b{line-height:1.55}
+@media (max-width:860px){
+  .filled-list .kv{grid-template-columns:108px minmax(0,1fr);column-gap:20px}
+}

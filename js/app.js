@@ -1164,9 +1164,10 @@ function goBack() {
 function viewChat() {
   seedChat();
   const d = todayBadge();
+  const statusSummary = `体温 38.4°C · 18:00 二甲双胍 · ${appointmentStatusText()}`;
   return `${topbar()}
   <section class="agent-status" aria-label="Coco 今天陪您看健康，快捷入口">
-    <div class="agent-status-main">${mascot()}<div><b>Coco 陪您看健康</b><span>体温 38.4°C · 18:00 二甲双胍 · ${esc(appointmentStatusText())}</span></div></div>
+    <div class="agent-status-main">${mascot()}<div class="agent-status-copy"><b>Coco 陪您看健康</b><span title="${esc(statusSummary)}" aria-label="${esc(statusSummary)}">${esc(statusSummary)}</span></div></div>
     <div class="agent-chips" aria-label="快捷开始，可横向滑动">
       ${[["report","start-report","解读报告","report"],["previsit","start-previsit","问症状","heart"],["med","start-med","确认用药","pill"]].map(([k,act,label,ic]) => {
         const st = S.activeFlow === k && flowIncomplete(k) ? "active" : S.parkedFlows.includes(k) ? "parked" : "";

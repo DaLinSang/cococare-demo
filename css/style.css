@@ -1199,3 +1199,51 @@ html{scroll-padding-top:var(--sticky-offset)}
   .maincol::before{margin-left:-12px;margin-right:-12px}
   .flow-wrap.collapsed-wrap{width:70%;max-width:70%}
 }
+
+/* ============================================================
+   v7.2 小修：吸顶摘要不被快捷按钮挤压 / 预约卡绿字干净
+   ============================================================ */
+/* 1) 摘要优先完整：主区先占宽、摘要允许换行完整显示；
+   快捷按钮区只在剩余宽度内横滑，永不挤压摘要。 */
+.agent-status-main{flex:1 1 300px;min-width:0}
+.agent-status-copy{flex:1;min-width:0}
+.agent-status-main span{
+  white-space:normal;overflow:visible;text-overflow:clip;
+  line-height:1.45;overflow-wrap:anywhere;
+}
+.agent-chips{
+  flex:0 1 auto;min-width:0;max-width:min(48%,460px);
+  overflow-x:auto;overflow-y:hidden;
+}
+.agent-chips .chip-btn{flex:none}
+/* 中窄宽：摘要整行完整显示，按钮整行横滑，两者互不挤压 */
+@media (max-width:1180px) and (min-width:861px){
+  .agent-status{align-items:stretch;flex-direction:column;gap:8px}
+  .agent-status-main{flex:none;width:100%}
+  .agent-chips{max-width:100%;width:100%}
+}
+/* 移动端保持紧凑单行：摘要隐藏，完整信息在今日安排/预约记录，
+   且摘要节点带 title/aria-label 全文 */
+@media (max-width:860px){
+  .agent-status-main{flex:0 1 auto}
+  .agent-status-main span{display:none}
+  .agent-chips{max-width:none;flex:1 1 auto}
+}
+/* 2) 预约成功卡绿字：去掉紧贴其上的虚线（划线感来源），
+   绿字块自带边框与行高，隔离一切伪元素/下划线 */
+.care-result-card .kv:has(+ .receipt){border-bottom:none;padding-bottom:2px}
+.care-result-card .receipt{
+  position:relative;z-index:0;
+  margin:12px 0 0;padding:12px 14px;
+  font-size:14px;line-height:1.7;font-weight:600;
+  text-decoration:none;
+  background:var(--green-l);border:1px solid var(--green-border);
+  border-radius:14px;overflow-wrap:anywhere;
+}
+.care-result-card .receipt::before,
+.care-result-card .receipt::after{content:none!important;display:none!important}
+.care-result-card .flow-actions{margin-top:12px}
+.care-result-card{scroll-margin-bottom:168px}
+@media (max-width:860px){
+  .care-result-card{scroll-margin-bottom:196px}
+}

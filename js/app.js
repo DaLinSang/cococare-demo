@@ -456,7 +456,7 @@ function startReport(source) {
 function chooseReportSource(source) {
   S.tab = "chat"; S.view = null; S.stack = []; S.overlay = null;
   S.reportFlow = { stage: "parsing", source, archived: false };
-  pushMsg("me", `已${REPORT_SOURCES[source]}：血常规 + 生化报告（合成）`);
+  pushMsg("me", `已上传报告（${REPORT_SOURCES[source]}）：血常规 + 生化报告（合成）`);
   pushFlow("report-flow");
   trace("报告解读", `报告已上传，自动识别路由启动（${REPORT_SOURCES[source]}）`, "ROUTE-REPORT-AUTO", "识别报告类型、指标、参考范围与时效");
   render(); scrollChat();
@@ -480,7 +480,7 @@ function reportFlowHTML() {
     </div></section>`;
   if (f.stage === "parsing") return `<section class="flow-card">${flowHead("健康报告", "正在识别报告")}
     <div class="progress-list">
-      <div class="done">✓ 已接收${REPORT_SOURCES[f.source] || "报告"}</div>
+      <div class="done">✓ 已接收报告（${REPORT_SOURCES[f.source] || "文件"}）</div>
       <div class="doing"><span class="spinner"></span>正在识别报告类型与指标</div>
       <div>核对参考范围、采集日期与时效</div>
       <div>生成逐条解读与依据</div>

@@ -1314,3 +1314,10 @@ html{scroll-padding-top:var(--sticky-offset)}
   .agent-chips .chip-btn{min-height:36px;padding:6px 10px}
   .toast{top:calc(var(--sticky-offset) + 8px + env(safe-area-inset-top))}
 }
+
+/* ============================================================
+   v7.4 入口 toggle：芯片状态与卡片同步
+   正在办=实心渐变（再点收起）；已收起=虚线琥珀（点按继续）
+   ============================================================ */
+.agent-chips .chip-btn.parked .chip-ico{color:var(--amber)}
+.agent-chips .chip-btn:focus-visible{outline:3px solid rgba(36,86,214,.4);outline-offset:2px}

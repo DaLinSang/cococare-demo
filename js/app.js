@@ -11,11 +11,11 @@
 const DRUGS = {
   amoxicillin: { name: "阿莫西林胶囊", cls: "penicillin", src: "SRC-DRUG-AMX-001", doc: "《阿莫西林胶囊说明书》（合成占位）", clause: "禁忌：青霉素过敏者禁用" },
   cephalexin:  { name: "头孢氨苄胶囊", cls: "cephalosporin", src: "SRC-DRUG-LEX-002", doc: "《头孢氨苄胶囊说明书》（合成占位）", clause: "慎用：青霉素过敏者可能交叉过敏，需医生评估" },
-  metformin:   { name: "二甲双胍片", cls: "antidiabetic", src: "SRC-DRUG-MET-003", doc: "《二甲双胍片说明书》（合成占位）", clause: "适应症：2 型糖尿病；随餐服用" },
+  metformin:   { name: "二甲双胍片", dose: "0.5g · 每日两次", cls: "antidiabetic", src: "SRC-DRUG-MET-003", doc: "《二甲双胍片说明书》（合成占位）", clause: "适应症：2 型糖尿病；随餐服用" },
   sucralfate:  { name: "铝碳酸镁咀嚼片", cls: "antacid", src: "SRC-DRUG-SUC-004", doc: "《铝碳酸镁咀嚼片说明书》（合成占位）", clause: "相互作用：与其它口服药间隔至少 1–2 小时" },
   ibuprofen:   { name: "布洛芬缓释胶囊", cls: "nsaid", src: "SRC-DRUG-IBU-005", doc: "《布洛芬缓释胶囊说明书》（合成占位）", clause: "慎用：与抗血小板药合用增加出血风险" },
-  aspirin:     { name: "阿司匹林肠溶片", cls: "antiplatelet", src: "SRC-DRUG-ASA-006", doc: "《阿司匹林肠溶片说明书》（合成占位）", clause: "注意：与 NSAID 合用需评估出血风险" },
-  amlodipine:  { name: "氨氯地平片", cls: "antihypertensive", src: "SRC-DRUG-AML-007", doc: "《氨氯地平片说明书》（合成占位）", clause: "适应症：高血压" },
+  aspirin:     { name: "阿司匹林肠溶片", dose: "100mg · 每日一次", cls: "antiplatelet", src: "SRC-DRUG-ASA-006", doc: "《阿司匹林肠溶片说明书》（合成占位）", clause: "注意：与 NSAID 合用需评估出血风险" },
+  amlodipine:  { name: "氨氯地平片", dose: "5mg · 每日一次", cls: "antihypertensive", src: "SRC-DRUG-AML-007", doc: "《氨氯地平片说明书》（合成占位）", clause: "适应症：高血压" },
 };
 const ALLERGY_LABEL = { penicillin: "青霉素过敏", cephalosporin: "头孢菌素过敏", none: "无已知药物过敏" };
 const CHRONIC_LABEL = { diabetes: "2 型糖尿病", hypertension: "高血压", none: "无慢病" };
@@ -273,7 +273,7 @@ function shell(mainHTML) {
     : `<p class="note">操作后事件将实时留痕（FR-12）。</p>`;
   return `<div class="shell">
     <aside class="sidebar">
-      <div class="side-brand">${mascot()}<div><b>Coco<span class="care">Care</span></b><small>个人健康伙伴 · 合成数据演示</small></div></div>
+      <div class="side-brand">${mascot()}<div><b>Coco<span class="care">Care</span></b><small>个人健康伙伴<br>合成数据演示</small></div></div>
       ${nav}
       <button class="navitem" data-action="goto" data-view="pro">${icon("flask")}演示与评测</button>
       <div class="side-user"><b>${esc(S.user.name)}</b>（合成患者）<br>${esc(S.user.phone)} · 档案 v${p.version}<br>
@@ -286,7 +286,7 @@ function shell(mainHTML) {
       <div class="card"><h3>${icon("shield", 20)} 我的健康档案 <span class="tag" style="margin-left:auto">v${p.version}</span></h3>
         <div class="kv"><span>过敏史</span><b>${ALLERGY_LABEL[p.allergy]}</b></div>
         <div class="kv"><span>慢病</span><b>${CHRONIC_LABEL[p.chronic]}</b></div>
-        <div class="kv"><span>在用药</span><b>${p.meds.map((m) => DRUGS[m].name).join("、") || "无"}</b></div>
+        <div class="kv kv-meds"><span>在用药</span><b class="medlist">${p.meds.map((m) => `<span class="medline">${DRUGS[m].name}${DRUGS[m].dose ? `<small>${DRUGS[m].dose}</small>` : ""}</span>`).join("") || "无"}</b></div>
         <div class="kv"><span>待处理工单</span><b>${S.tickets.filter((t) => t.status === "待处理").length} 个</b></div>
         <button class="btn ghost small block" data-action="goto" data-view="profile" style="margin-top:12px">查看档案与记忆</button>
       </div>
@@ -347,6 +347,12 @@ function viewHome() {
     <button data-action="chat-ask" data-q="阿莫西林能和我现在的药一起吃吗">阿莫西林能一起吃吗</button>
     <button data-action="chat-ask" data-q="帮我解读一下昨天的血常规报告">解读血常规报告</button>
     <button data-action="chat-ask" data-q="我胸口有点闷，喘不上气">胸口闷喘不上气</button>
+  </div>
+  <div class="deskchat">
+    <button class="cbtn" data-action="voice" aria-label="语音">${icon("mic")}</button>
+    <input id="deskChatInput" type="text" placeholder="发消息给 Coco，例如：阿莫西林能和我现在的药一起吃吗" aria-label="发消息给 Coco">
+    <button class="cbtn" data-action="goto" data-view="report" aria-label="拍照上传报告">${icon("camera")}</button>
+    <button class="sendbtn" data-action="desk-chat-send">发送</button>
   </div>`;
 }
 
@@ -808,6 +814,8 @@ function render() {
   if (temp) temp.addEventListener("input", (e) => { $("tempVal").textContent = Number(e.target.value).toFixed(1) + "°C"; });
   const ci = $("chatInput");
   if (ci) ci.addEventListener("keydown", (e) => { if (e.key === "Enter") chatSend(ci.value); });
+  const dci = $("deskChatInput");
+  if (dci) dci.addEventListener("keydown", (e) => { if (e.key === "Enter") chatSend(dci.value); });
 }
 function goto(view) { S.view = view; render(); window.scrollTo({ top: 0 }); }
 function showResult(id, html) { const b = $(id); if (b) { b.innerHTML = html; b.classList.add("show"); b.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }
@@ -875,6 +883,7 @@ const ACTIONS = {
   "chip": (el) => el.classList.toggle("on"),
   "voice": () => toast("演示：语音输入将在 M1 接入，可先打字或点示例问题"),
   "chat-send": () => chatSend($("chatInput") ? $("chatInput").value : ""),
+  "desk-chat-send": () => chatSend($("deskChatInput") ? $("deskChatInput").value : ""),
   "chat-ask": (el) => chatSend(el.dataset.q),
   "toast-only": (el) => toast(el.dataset.msg),
   "reset": () => location.reload(),

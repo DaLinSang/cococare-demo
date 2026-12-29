@@ -181,6 +181,9 @@ function createTicket(type, desc) {
 /* ---------- 工具 / 图标 / 形象（原创 SVG） ---------- */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* 百分号紧贴数值（78%），其余单位保留一个空格（46 mg/L） */
+const unitSep = (unit) => (String(unit).trim() === "%" ? "" : " ");
+const fmtUnit = (value, unit) => `${value}${unitSep(unit)}${unit}`;
 const ICONS = {
   home: '<path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z" fill="currentColor"/>',
   heart: '<path d="M12 20.5S4 15.6 4 9.9C4 6.8 6.2 4.8 8.7 4.8c1.4 0 2.6.7 3.3 1.7.7-1 1.9-1.7 3.3-1.7C17.8 4.8 20 6.8 20 9.9c0 5.7-8 10.6-8 10.6Z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.5 12h3l1.4-2.6 2 4.4 1.5-1.8h3.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -479,20 +482,33 @@ function nearBottom() {
   return (window.scrollY || 0) + (window.innerHeight || 800) >= h - 260;
 }
 function maybeScrollChat(wasNear) { if (wasNear) scrollChat(); }
+/* 吸顶区（顶栏+状态条+遮罩淡出带）实际高度：自动定位时目标落在其下方，
+   问候卡标题等内容不被状态栏遮住上半截 */
+function stickyTopOffset() {
+  let bottom = 132; /* 遮罩 124 + 8 缓冲的保底值 */
+  if (typeof document !== "undefined" && document.querySelector) {
+    [".agent-status", ".topbar", ".pagehead"].forEach((sel) => {
+      const bar = document.querySelector(sel);
+      if (bar && bar.getBoundingClientRect) bottom = Math.max(bottom, bar.getBoundingClientRect().bottom);
+    });
+  }
+  return Math.ceil(bottom) + 16;
+}
+function scrollBelowSticky(el, behavior) {
+  if (!el) return;
+  if (typeof window !== "undefined" && window.scrollTo && el.getBoundingClientRect) {
+    const top = Math.max(0, (window.scrollY || 0) + el.getBoundingClientRect().top - stickyTopOffset());
+    window.scrollTo({ top, behavior: behavior || "smooth" });
+  } else if (el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: behavior || "smooth" });
+}
 function locateFlow(kind) {
   if (typeof document === "undefined" || !document.querySelector) return;
-  const go = () => {
-    const el = document.querySelector(`[data-flow-card="${kind}"]`);
-    if (el && el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" });
-  };
+  const go = () => scrollBelowSticky(document.querySelector(`[data-flow-card="${kind}"]`));
   if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(go); else go();
 }
 function locatePrompt() {
   if (typeof document === "undefined" || !document.querySelector) return;
-  const go = () => {
-    const el = document.querySelector('[data-flow-card="prompt"]');
-    if (el && el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" });
-  };
+  const go = () => scrollBelowSticky(document.querySelector('[data-flow-card="prompt"]'));
   if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(go); else go();
 }
 function clearPrompt() { S.messages = S.messages.filter((m) => m.kind !== "flow-prompt"); S.pendingFlowStart = null; }
@@ -941,7 +957,7 @@ function reportFlowHTML() {
     <p class="compact-p"><b>结论：</b>炎症指标与发热一致，建议尽快门诊复评。</p>
     <ul class="reason-list"><li>血糖偏高，复诊时复核；带报告与用药清单</li><li>单次报告不构成诊断</li></ul>
     <details class="fold"><summary>看全部指标与依据</summary>
-      <div class="metric-list">${r.items.map((it) => `<div class="metric"><div><b>${esc(it[0])}</b><small>参考 ${esc(it[3])} ${esc(it[2])}</small></div><strong>${esc(it[1])}<small> ${esc(it[2])}</small></strong></div>`).join("")}</div>
+      <div class="metric-list">${r.items.map((it) => `<div class="metric"><div><b>${esc(it[0])}</b><small>参考 ${esc(fmtUnit(it[3], it[2]))}</small></div><strong>${esc(it[1])}<small>${unitSep(it[2])}${esc(it[2])}</small></strong></div>`).join("")}</div>
       <p class="note">依据：报告原文 · ${esc(r.date)} · source_ref: SRC-REPORT-20261228。旧《${esc(old.name)}》已 ${freshOld.ageDays} 天，降为历史参考。</p>
       <p class="boundary">${BOUNDARY}</p>
     </details>
@@ -1344,7 +1360,7 @@ function viewHealth() {
       `<div class="pgrid">${profileItem("吸烟", per.habits.smoking)}${profileItem("饮酒", per.habits.alcohol)}${profileItem("运动", per.habits.exercise)}${profileItem("睡眠", per.habits.sleep)}${profileItem("饮食", per.habits.diet)}</div>`,
       "编辑", "profile-edit-section", 'data-section="habits"'),
     profileSection("metrics", "近期指标与趋势", S.metrics.map((m) => `${m.name} ${m.value}`).join(" · "),
-      `${S.metrics.map((m) => `<div class="metric" data-profile-item><div><b>${esc(m.name)}</b><small>${esc(m.when)} · ${esc(m.note)}</small></div><strong>${esc(m.value)}<small> ${esc(m.unit)}</small></strong></div>`).join("")}
+      `${S.metrics.map((m) => `<div class="metric" data-profile-item><div><b>${esc(m.name)}</b><small>${esc(m.when)} · ${esc(m.note)}</small></div><strong>${esc(m.value)}<small>${unitSep(m.unit)}${esc(m.unit)}</small></strong></div>`).join("")}
        <div class="trend" aria-label="空腹血糖近7次趋势"><span>血糖趋势</span>${trend.map((v) => `<i style="height:${Math.round((v - 6) * 28)}px" title="${v}"></i>`).join("")}<small>${trend.join(" → ")}</small></div>`,
       "记录指标", "chat-ask", 'data-q="记录症状：今天体温 38.4°C"'),
     profileSection("reports", "已归档报告", `${S.archivedReports.length} 份 · 最新 ${S.archivedReports[0] ? S.archivedReports[0].date : "暂无"}`,
@@ -1677,7 +1693,7 @@ function render() {
       /* 档案分区编辑保存/取消后锚定回该分区（展开状态保持），不跳回顶部 */
       const sec = document.querySelector ? document.querySelector(`.profile-section[data-section="${pendingScroll.section}"]`) : null;
       if (sec && sec.getBoundingClientRect) {
-        const top = Math.max(0, (window.scrollY || 0) + sec.getBoundingClientRect().top - 84);
+        const top = Math.max(0, (window.scrollY || 0) + sec.getBoundingClientRect().top - stickyTopOffset());
         window.scrollTo({ top, behavior: "auto" });
       } else window.scrollTo({ top: beforeY, behavior: "auto" });
     }
@@ -2039,5 +2055,5 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   render();
 }
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { S, DRUGS, pushMsg, pushMsgAfterFlow, appointmentExtraText, retireCareFlowCard, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, collapseFlow, collapseCompletedFlows, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
+  module.exports = { S, DRUGS, fmtUnit, stickyTopOffset, scrollBelowSticky, pushMsg, pushMsgAfterFlow, appointmentExtraText, retireCareFlowCard, toast, saveState, loadState, clearSavedState, groupedTraceHTML, safetySummary, openRecords, goTab, goBack, navigate, bmi, verifyPrescription, validateMemoryWrite, scanDocument, generateAdvice, screenRedFlags, triageFollowup, validateEvidence, checkFreshness, detectConflict, familyAccess, refusalWithExit, runGates, cocoReply, chatSend, startReport, beginReport, requestFlow, beginFlow, parkActiveFlow, flowDone, flowIncomplete, collapseFlow, collapseCompletedFlows, requestCare, activeAppointments, latestAppointment, appointmentStatusText, appointmentReminderText, appointmentCareSubtitle, openCarePage, confirmCareBooking, carePanelHTML, careChatHTML, detectIntent, filledSummaryHTML, chooseReportSource, finishReportParse, archiveReport, reportAbnormalItems, reportFlowHTML, previsitFlowHTML, medFlowHTML, profileEditorHTML, startPrevisit, previsitAnswer, startMed, finishMedCheck, ACTIONS, render, viewChat, viewHealth, viewCare, viewMe };
 }

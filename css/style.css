@@ -1070,3 +1070,14 @@ html{scroll-padding-top:132px}
 @media (max-width:860px){
   .filled-list .kv{grid-template-columns:108px minmax(0,1fr);column-gap:20px}
 }
+
+/* 残留修复：自动滚动定位顶部避让——吸顶遮罩 124px + 24px 缓冲，
+   问候卡（含标题）与所有定位目标都落在状态栏下方完整露出 */
+html{scroll-padding-top:148px}
+.flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold,.hello,.compact-hello,.nudge{scroll-margin-top:148px}
+.compact-hello{margin-top:18px}
+@media (max-width:860px){
+  html{scroll-padding-top:148px}
+  .flow-wrap,.flow-card,.card,.profile-section,.chatmsg,.fold,.hello,.compact-hello,.nudge{scroll-margin-top:148px}
+  .compact-hello{margin-top:18px}
+}

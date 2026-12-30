@@ -1315,3 +1315,10 @@ html{scroll-padding-top:var(--sticky-offset)}
    只有正在办的芯片高亮，没有中间状态样式
    ============================================================ */
 .agent-chips .chip-btn:focus-visible{outline:3px solid rgba(36,86,214,.4);outline-offset:2px}
+
+/* v7.6 Coco IP：描边黏土形象融入界面 */
+.mascot{object-fit:contain;user-select:none;-webkit-user-drag:none}
+.chatrow{display:flex;gap:8px;align-items:flex-start;align-self:flex-start;max-width:76%;width:fit-content;scroll-margin-top:148px}
+.chatrow .chatmsg{max-width:100%}
+.coco-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#fff7ee;border:1.5px solid rgba(214,164,110,.45);box-shadow:0 4px 12px -6px rgba(120,72,20,.45);margin-top:2px}
+@media (max-width:640px){.chatrow{max-width:88%}.coco-avatar{width:30px;height:30px}}

@@ -1322,3 +1322,45 @@ html{scroll-padding-top:var(--sticky-offset)}
 .chatrow .chatmsg{max-width:100%}
 .coco-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#fff7ee;border:1.5px solid rgba(214,164,110,.45);box-shadow:0 4px 12px -6px rgba(120,72,20,.45);margin-top:2px}
 @media (max-width:640px){.chatrow{max-width:88%}.coco-avatar{width:30px;height:30px}}
+
+/* ===== Coco IP 动画（v7.7）：动作与当前流程强相关 ===== */
+.coco-stage{position:relative;display:inline-block;line-height:0;flex:none}
+.coco-stage .mascot{display:block;transform-origin:50% 88%;will-change:transform}
+.hello .coco-stage{position:absolute;right:72px;top:16px}
+.care-hero .coco-stage{position:absolute;right:32px;bottom:-18px}
+.compact-hello .coco-stage{right:64px;top:8px}
+.coco-prop{position:absolute;right:-6%;top:-4%;width:42%;max-width:56px;aspect-ratio:1;opacity:0;transform:scale(.5) rotate(-14deg);transition:opacity .35s ease,transform .35s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:2}
+.coco-prop svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 5px rgba(20,40,60,.22))}
+.coco-stage[data-state="music"] .prop-music,.coco-stage[data-state="report"] .prop-report,.coco-stage[data-state="med"] .prop-med,.coco-stage[data-state="remind"] .prop-remind,.coco-stage[data-state="listen"] .prop-listen,.coco-stage[data-state="think"] .prop-think,.coco-stage[data-state="stop"] .prop-stop,.coco-stage[data-state="celebrate"] .prop-celebrate{opacity:1;transform:scale(1) rotate(0)}
+.prop-think{display:flex;gap:12%;align-items:center;justify-content:center;background:#fff;border-radius:999px;padding:16% 10%;box-shadow:0 3px 8px rgba(20,40,60,.18)}
+.prop-think i{width:20%;aspect-ratio:1;border-radius:50%;background:#0e9f8a;animation:cocoDot 1s ease-in-out infinite}
+.prop-think i:nth-child(2){animation-delay:.15s;background:#f2a93b}
+.prop-think i:nth-child(3){animation-delay:.3s;background:#ef6f8f}
+@keyframes cocoBreathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2.5%) scale(1.02,.985)}}
+@keyframes cocoShake{0%,100%{transform:rotate(0)}18%{transform:rotate(-6deg)}38%{transform:rotate(5deg)}58%{transform:rotate(-4deg)}78%{transform:rotate(3deg)}}
+@keyframes cocoStretch{0%,100%{transform:scale(1,1)}35%{transform:scale(.94,1.1) rotate(-3deg)}65%{transform:scale(1.05,.93)}}
+@keyframes cocoGroove{0%,100%{transform:rotate(-4deg) translateY(0)}25%{transform:rotate(4deg) translateY(-4%)}50%{transform:rotate(-4deg) translateY(0)}75%{transform:rotate(4deg) translateY(-4%)}}
+@keyframes cocoRead{0%,100%{transform:rotate(4deg) translateY(1%)}50%{transform:rotate(7deg) translateY(3%)}}
+@keyframes cocoListen{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(-8deg) translateY(-1.5%)}}
+@keyframes cocoNod{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(3.5%) rotate(2deg)}60%{transform:translateY(0)}}
+@keyframes cocoWave{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) translateY(-2%)}55%{transform:rotate(6deg)}80%{transform:rotate(-4deg)}}
+@keyframes cocoThink{0%,100%{transform:rotate(-3deg) translateY(0)}50%{transform:rotate(3deg) translateY(-2%)}}
+@keyframes cocoStop{0%,100%{transform:translateX(0)}20%{transform:translateX(-3%) rotate(-2deg)}45%{transform:translateX(3%) rotate(2deg)}70%{transform:translateX(-2%)}}
+@keyframes cocoJump{0%,100%{transform:translateY(0) scale(1)}30%{transform:translateY(-11%) scale(.97,1.05)}55%{transform:translateY(0) scale(1.06,.92)}75%{transform:translateY(-5%)}}
+@keyframes cocoDot{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(-45%);opacity:1}}
+@keyframes cocoPropFloat{0%,100%{margin-top:0}50%{margin-top:-7%}}
+.coco-stage[data-state="idle"] .mascot{animation:cocoBreathe 3.2s ease-in-out infinite}
+.coco-stage[data-state="shake"] .mascot{animation:cocoShake 1.6s ease-in-out infinite}
+.coco-stage[data-state="stretch"] .mascot{animation:cocoStretch 2.4s ease-in-out infinite}
+.coco-stage[data-state="music"] .mascot{animation:cocoGroove 1.15s ease-in-out infinite}
+.coco-stage[data-state="report"] .mascot{animation:cocoRead 2.6s ease-in-out infinite}
+.coco-stage[data-state="listen"] .mascot{animation:cocoListen 2.8s ease-in-out infinite}
+.coco-stage[data-state="med"] .mascot{animation:cocoNod 1.7s ease-in-out infinite}
+.coco-stage[data-state="remind"] .mascot{animation:cocoWave 1.9s ease-in-out infinite}
+.coco-stage[data-state="think"] .mascot{animation:cocoThink 1.3s ease-in-out infinite}
+.coco-stage[data-state="stop"] .mascot{animation:cocoStop 1.1s ease-in-out infinite}
+.coco-stage[data-state="celebrate"] .mascot{animation:cocoJump 1.25s ease-in-out infinite}
+.coco-stage[data-state="music"] .prop-music,.coco-stage[data-state="remind"] .prop-remind{animation:cocoPropFloat 1.4s ease-in-out infinite}
+.coco-avatar{animation:cocoBreathe 3.4s ease-in-out infinite;transform-origin:50% 88%}
+@media (max-width:760px){.hello .coco-stage{right:12px;top:8px}.care-hero .coco-stage{right:12px}.compact-hello .coco-stage{right:10px}}
+@media (prefers-reduced-motion:reduce){.coco-stage .mascot,.coco-prop,.prop-think i,.coco-avatar{animation:none!important;transition:none!important}}

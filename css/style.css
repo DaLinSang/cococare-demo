@@ -1357,3 +1357,23 @@ html{scroll-padding-top:var(--sticky-offset)}
   .agent-status-main .coco-stage{width:30px;height:34px}
 }
 @media (prefers-reduced-motion:reduce){.coco-stage .mascot.cur{animation:none!important}.coco-stage{transition:none!important}}
+
+
+/* ===== v7.9：撤中间大舞台、左上品牌放大、四姿态连续律动 ===== */
+.side-brand{gap:10px;padding:0 2px 20px}
+.side-brand .coco-stage{width:90px;height:100px}
+.side-brand b{font-size:22px}
+.hello.compact-hello{min-height:0}
+.compact-hello .hello-side .coco-stage{width:68px;height:76px}
+.care-hero .coco-stage{position:static;width:84px;height:94px;right:auto;bottom:auto}
+.coco-stage .mascot{transition:opacity .7s ease}
+.coco-stage .mascot.cur{animation:cocoFlow 4.8s ease-in-out infinite}
+.coco-stage[data-state="listen"] .mascot.cur{animation:cocoListen 3.6s ease-in-out infinite}
+.coco-stage[data-state="report"] .mascot.cur{animation:cocoNod 3.2s ease-in-out infinite}
+.coco-stage[data-state="stop"] .mascot.cur{animation:cocoStop 2.6s ease-in-out infinite}
+@keyframes cocoFlow{0%,100%{transform:translateY(0) rotate(-.7deg) scale(1)}25%{transform:translateY(-1.4%) rotate(.4deg) scale(1.006,.996)}50%{transform:translateY(-.4%) rotate(.9deg) scale(1.008,.994)}75%{transform:translateY(-1.8%) rotate(-.2deg) scale(1.004,.997)}}
+@keyframes cocoListen{0%,100%{transform:rotate(-1.4deg) translateY(0)}50%{transform:rotate(1.2deg) translateY(-1.2%)}}
+@keyframes cocoNod{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(1.1%) rotate(.6deg)}55%{transform:translateY(-.5%) rotate(-.4deg)}80%{transform:translateY(.7%) rotate(.3deg)}}
+@keyframes cocoStop{0%,100%{transform:translateY(0) rotate(0)}20%{transform:translateY(-.8%) rotate(-1deg)}45%{transform:translateY(0) rotate(1deg)}70%{transform:translateY(-.5%) rotate(-.6deg)}}
+@media (max-width:860px){.compact-hello .hello-side .coco-stage{width:56px;height:62px}.care-hero .coco-stage{width:64px;height:72px}}
+@media (prefers-reduced-motion:reduce){.coco-stage .mascot.cur{animation:none!important}}
